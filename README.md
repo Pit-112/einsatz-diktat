@@ -19,3 +19,9 @@ Kleine Web-App zum abschnittsweisen Diktieren von Einsatzberichten auf dem iPhon
 ## Update
 
 Dateien ändern, in `sw.js` die `VERSION` erhöhen, pushen. Die App lädt das Update beim nächsten Start mit Netz.
+
+## Deutsches Sprachmodell
+
+Standardmodell ist [primeline/whisper-tiny-german-1224](https://huggingface.co/primeline/whisper-tiny-german-1224) (Apache-2.0), ein auf Deutsch nachtrainiertes Whisper-tiny.
+Der GitHub-Workflow `.github/workflows/modell.yml` lädt die ONNX-Fassung, quantisiert sie auf 8 bit (ca. 40 MB) und legt sie unter `models/` ab.
+Die App lädt das Modell dann direkt von GitHub Pages. Andere Modelle können über „Run workflow“ mit einer anderen Modell-ID vorbereitet werden.

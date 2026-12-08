@@ -114,7 +114,7 @@
     </div>
     <p class="hinweis">
       Alle Einsätze liegen nur im Speicher dieses Browsers. Werden die Website-Daten gelöscht, sind sie weg –
-      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 13
+      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 14
     </p>
   </main>
 </section>
@@ -489,8 +489,9 @@
   function vermerkLoeschen() { try { localStorage.removeItem(ABSTURZ_KEY); } catch (e) {} }
 
   /* ---------- Spracherkennung: Whisper auf dem Gerät ---------- */
-  var MODELL_KEY = "einsatzDiktat.modell";
+  var MODELL_KEY = "einsatzDiktat.modell2";
   var MODELLE = {
+    "primeline/whisper-tiny-german-1224": "Deutsch klein (ca. 40 MB, auf Deutsch trainiert) – empfohlen",
     "Xenova/whisper-tiny": "Klein (ca. 40 MB, schnell)",
     "Xenova/whisper-base": "Mittel (ca. 80 MB, genauer)",
     "Xenova/whisper-small#q4": "Groß kompakt (ca. 130 MB, 4 bit) – experimentell",
@@ -509,7 +510,7 @@
   function log(t) { protokoll.push(t); if (protokoll.length > 10) protokoll.shift(); $("diag").textContent = "Ablauf: " + protokoll.join(" › "); }
   function modell() {
     try { var m = localStorage.getItem(MODELL_KEY); if (m && MODELLE[m]) return m; } catch (e) {}
-    return "Xenova/whisper-base";
+    return "primeline/whisper-tiny-german-1224";
   }
   (function () {
     var sel = $("modell");

@@ -3,7 +3,11 @@
 // Es werden KEINE Audiodaten an einen Server gesendet.
 import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3";
 
-env.allowLocalModels = false;
+// Eigene Modelle (z. B. das deutsche Whisper-Modell) liegen im Ordner models/ dieses Repos.
+// Nicht vorhandene Modelle werden automatisch von Hugging Face geladen.
+env.allowLocalModels = true;
+env.allowRemoteModels = true;
+env.localModelPath = new URL("./models/", self.location.href).href;
 env.useBrowserCache = true;
 
 let erkenner = null;

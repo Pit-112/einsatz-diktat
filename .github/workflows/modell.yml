@@ -1,0 +1,34 @@
+name: Deutsches Whisper-Modell vorbereiten
+
+on:
+  workflow_dispatch:
+    inputs:
+      modell:
+        description: "Hugging-Face-Modell (ONNX, fp32)"
+        default: "primeline/whisper-tiny-german-1224"
+  push:
+    paths:
+      - ".github/workflows/modell.yml"
+      - "tools/modell_quantisieren.py"
+
+permissions:
+  contents: write
+
+jobs:
+  quantisieren:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install onnx onnxruntime huggingface_hub
+      - run: python tools/modell_quantisieren.py "${{ github.event.inputs.modell || 'primeline/whisper-tiny-german-1224' }}"
+      - name: Ergebnis einchecken
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add models
+          git commit -m "Modell quantisiert: ${{ github.event.inputs.modell || 'primeline/whisper-tiny-german-1224' }}" || echo "Keine Änderungen"
+          git pull --rebase
+          git push

@@ -1,5 +1,5 @@
 // Einsatz-Diktat – Offline-Cache. Bei Änderungen VERSION erhöhen.
-const VERSION = "v13";
+const VERSION = "v14";
 const DATEIEN = ["./", "index.html", "manifest.json", "whisper-worker.js", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
