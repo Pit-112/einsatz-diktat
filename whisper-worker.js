@@ -10,10 +10,11 @@ let erkenner = null;
 let geladenesModell = null;
 let ladeVersprechen = null;
 
-function laden(modell, dtype) {
-  if (erkenner && geladenesModell === modell) return Promise.resolve(erkenner);
-  if (ladeVersprechen && geladenesModell === modell) return ladeVersprechen;
-  geladenesModell = modell;
+function laden(modell, dtype, schluessel) {
+  const k = modell + "|" + (dtype || "q8");
+  if (erkenner && geladenesModell === k) return Promise.resolve(erkenner);
+  if (ladeVersprechen && geladenesModell === k) return ladeVersprechen;
+  geladenesModell = k;
   erkenner = null;
   ladeVersprechen = pipeline("automatic-speech-recognition", modell, {
     dtype: dtype || "q8",
@@ -22,7 +23,7 @@ function laden(modell, dtype) {
   }).then((pipe) => {
     erkenner = pipe;
     ladeVersprechen = null;
-    self.postMessage({ typ: "bereit", modell });
+    self.postMessage({ typ: "bereit", modell, schluessel });
     return pipe;
   }).catch((err) => {
     ladeVersprechen = null;
@@ -33,12 +34,12 @@ function laden(modell, dtype) {
 }
 
 self.onmessage = async (e) => {
-  const { typ, id, modell, dtype, audio } = e.data || {};
+  const { typ, id, modell, schluessel, dtype, audio } = e.data || {};
   try {
     if (typ === "laden") {
-      await laden(modell, dtype);
+      await laden(modell, dtype, schluessel);
     } else if (typ === "umwandeln") {
-      const pipe = await laden(modell, dtype);
+      const pipe = await laden(modell, dtype, schluessel);
       const start = performance.now();
       const ergebnis = await pipe(audio, {
         language: "german",

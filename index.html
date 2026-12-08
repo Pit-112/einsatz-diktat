@@ -114,7 +114,7 @@
     </div>
     <p class="hinweis">
       Alle Einsätze liegen nur im Speicher dieses Browsers. Werden die Website-Daten gelöscht, sind sie weg –
-      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 12
+      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 13
     </p>
   </main>
 </section>
@@ -493,12 +493,14 @@
   var MODELLE = {
     "Xenova/whisper-tiny": "Klein (ca. 40 MB, schnell)",
     "Xenova/whisper-base": "Mittel (ca. 80 MB, genauer)",
+    "Xenova/whisper-small#q4": "Groß kompakt (ca. 130 MB, 4 bit) – experimentell",
     "Xenova/whisper-small": "Groß (ca. 250 MB, deutlich genauer, langsamer)",
     "onnx-community/whisper-large-v3-turbo": "Sehr groß – experimentell (ca. 500 MB, large-v3-turbo, sehr langsam)"
   };
   // Quantisierung je Modell: q8 = 8 bit, q4 = 4 bit (kleiner, für das sehr große Modell nötig)
   var DTYPE = { "onnx-community/whisper-large-v3-turbo": "q4" };
-  function dtype(m) { return DTYPE[m] || "q8"; }
+  function dtype(m) { var t = m.split("#")[1]; return t || DTYPE[m] || "q8"; }
+  function modellId(m) { return m.split("#")[0]; }
   var aktiv = false, rekorder = null, strom = null, teile = [], aufnahmeInfo = null;
   var worker = null, modellBereit = false, warteschlange = 0, protokoll = [];
 
@@ -536,8 +538,8 @@
         } else if (p.status === "ready") setModellStatus("Modell wird vorbereitet …");
       } else if (d.typ === "bereit") {
         modellBereit = true; dateiFortschritt = {};
-        try { localStorage.setItem("einsatzDiktat.modellGeladen", d.modell); } catch (e) {}
-        setModellStatus("Modell bereit: " + MODELLE[d.modell] + " (auf dem Gerät gespeichert)");
+        try { localStorage.setItem("einsatzDiktat.modellGeladen", d.schluessel || d.modell); } catch (e) {}
+        setModellStatus("Modell bereit: " + (MODELLE[d.schluessel] || d.modell) + " (auf dem Gerät gespeichert)");
         log("modell bereit");
       } else if (d.typ === "ergebnis") {
         warteschlange = Math.max(0, warteschlange - 1);
@@ -566,7 +568,7 @@
   function modellLaden() {
     var w = holeWorker(); if (!w) return;
     if (!modellBereit) setModellStatus("Modell wird geladen …");
-    w.postMessage({ typ: "laden", modell: modell(), dtype: dtype(modell()) });
+    w.postMessage({ typ: "laden", modell: modellId(modell()), schluessel: modell(), dtype: dtype(modell()) });
   }
   $("modellladen").onclick = modellLaden;
 
@@ -633,7 +635,7 @@
     zuSechzehnKilohertz(blob).then(function (audio) {
       log("audio " + (audio.length / 16000).toFixed(1) + " s");
       vermerkSetzen(modell());
-      holeWorker().postMessage({ typ: "umwandeln", id: b.id, modell: modell(), dtype: dtype(modell()), audio: audio }, [audio.buffer]);
+      holeWorker().postMessage({ typ: "umwandeln", id: b.id, modell: modellId(modell()), schluessel: modell(), dtype: dtype(modell()), audio: audio }, [audio.buffer]);
     }).catch(function (err) {
       warteschlange = Math.max(0, warteschlange - 1);
       b.laeuft = false; b.leer = true; b.text = "[Audio konnte nicht gelesen werden: " + (err && err.message || err) + "]";
