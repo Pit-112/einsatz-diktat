@@ -1,5 +1,5 @@
 // Einsatz-Diktat – Offline-Cache. Bei Änderungen VERSION erhöhen.
-const VERSION = "v5";
+const VERSION = "v6";
 const DATEIEN = ["./", "index.html", "manifest.json", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {

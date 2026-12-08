@@ -80,25 +80,22 @@
 <body>
 <header>
   <h1>Einsatz-Diktat</h1>
-  <div class="sub" id="kopfzeile">Test-Version 5 · Daten bleiben auf diesem Gerät</div>
+  <div class="sub" id="kopfzeile">Test-Version 6 · Daten bleiben auf diesem Gerät</div>
 </header>
 <main>
   <h2>Abschnitt</h2>
   <div class="chips" id="abschnitte"></div>
 
-  <h2>Diktat</h2>
-  <textarea id="eingabe" placeholder="Abschnitt antippen → Tastatur öffnet sich → Mikrofon der Tastatur antippen und sprechen"></textarea>
-  <div class="reihe"><button class="btn primaer" id="hinzufuegen" type="button">Baustein speichern</button></div>
+  <div class="mic-wrap">
+    <button id="mic" type="button">Diktieren</button>
+    <div id="status"></div>
+    <div id="live"></div>
+    <div id="diag" class="diag"></div>
+  </div>
 
-  <details class="experiment">
-    <summary>Experimentell: Diktierknopf (Browser-Spracherkennung)</summary>
-    <div class="mic-wrap">
-      <button id="mic" type="button">Diktieren</button>
-      <div id="status"></div>
-      <div id="live"></div>
-      <div id="diag" class="diag"></div>
-    </div>
-  </details>
+  <h2>Oder per Tastatur-Mikrofon</h2>
+  <textarea id="eingabe" placeholder="Ins Feld tippen und das Mikrofon der Tastatur nutzen …"></textarea>
+  <div class="reihe"><button class="btn" id="hinzufuegen" type="button">Baustein speichern</button></div>
 
   <h2>Bausteine <span id="anzahl"></span></h2>
   <div id="liste"></div>
@@ -114,7 +111,7 @@
   </div>
 
   <h2>Fehlerbehebung</h2>
-  <label class="schalter"><input type="checkbox" id="neuladen"> Nach jedem Diktat neu laden (Workaround, falls die Erkennung nur einmal funktioniert)</label>
+  <label class="schalter"><input type="checkbox" id="neuladen"> Nach jedem Diktat neu laden (empfohlen auf dem iPhone, sonst funktioniert der Knopf oft nur einmal)</label>
   <div class="reihe"><button class="btn" id="reset" type="button">Spracherkennung zurücksetzen (Seite neu laden)</button></div>
 
   <p class="hinweis">
@@ -165,7 +162,7 @@
     ABSCHNITTE.forEach(function (a) {
       var b = document.createElement("button");
       b.type = "button"; b.className = "chip" + (a === zustand.abschnitt ? " aktiv" : ""); b.textContent = a;
-      b.onclick = function () { zustand.abschnitt = a; sichern(); zeichneAbschnitte(); $("eingabe").focus(); };
+      b.onclick = function () { zustand.abschnitt = a; sichern(); zeichneAbschnitte(); };
       box.appendChild(b);
     });
   }
@@ -185,7 +182,7 @@
     $("anzahl").textContent = zustand.bausteine.length ? "(" + zustand.bausteine.length + ")" : "";
     $("kopfzeile").textContent = zustand.start
       ? "Einsatz vom " + datum(new Date(zustand.start)) + ", erster Baustein " + uhrzeit(new Date(zustand.start))
-      : "Test-Version 5 · Daten bleiben auf diesem Gerät";
+      : "Test-Version 6 · Daten bleiben auf diesem Gerät";
     if (!zustand.bausteine.length) {
       box.innerHTML = '<div class="leer">Noch keine Bausteine.</div>'; return;
     }
@@ -289,7 +286,7 @@
   // und alte Objekte vollständig abbauen. Sonst liefert ab der 2. Aufnahme oft nichts mehr.
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var erkennung = null, aktiv = false, gesammelt = "", zwischen = "", protokoll = [];
-  var NEULADEN_KEY = "einsatzDiktat.neuladen";
+  var NEULADEN_KEY = "einsatzDiktat.neuladen2";
 
   function setStatus(t) { $("status").textContent = t; }
   function log(e) {
@@ -372,7 +369,10 @@
     gesammelt = ""; zwischen = ""; $("live").textContent = "";
     setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
     if (text) hinzufuegen(text); else toast("Nichts erkannt");
-    if (text && neuLadenAn()) setTimeout(function () { location.reload(); }, 900);
+    if (neuLadenAn()) {
+      setStatus("Wird für das nächste Diktat vorbereitet …");
+      setTimeout(function () { location.replace(location.pathname); }, text ? 900 : 400);
+    }
   }
 
   function aktualisiereKnopf() {
@@ -389,7 +389,7 @@
     try { neueErkennung(); } catch (e) { aktiv = false; aktualisiereKnopf(); setStatus("Start nicht möglich: " + e.message); log("startfehler"); }
   };
 
-  function neuLadenAn() { try { return localStorage.getItem(NEULADEN_KEY) === "1"; } catch (e) { return false; } }
+  function neuLadenAn() { try { return localStorage.getItem(NEULADEN_KEY) !== "0"; } catch (e) { return true; } }
   $("neuladen").checked = neuLadenAn();
   $("neuladen").onchange = function () {
     try { localStorage.setItem(NEULADEN_KEY, this.checked ? "1" : "0"); } catch (e) {}
