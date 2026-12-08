@@ -4,6 +4,7 @@ Kleine Web-App zum abschnittsweisen Diktieren von Einsatzberichten auf dem iPhon
 
 - Diktat per Whisper-Spracherkennung direkt auf dem Gerät (Modell wird einmalig von Hugging Face geladen, Ton verlässt das Gerät nicht) oder per Tastatur-Mikrofon
 - Übernahme von Text aus einem iOS-Kurzbefehl per `?text=...`
+- Mehrere Einsätze: Übersicht, je Einsatz ein Verlauf (neueste Bausteine oben)
 - Bausteine mit Uhrzeit und Abschnitt, bearbeiten und löschen
 - Übergabe: „Für Copilot kopieren“, Teilen, Export als .txt
 - Daten bleiben ausschließlich im Browser-Speicher des Geräts. Dieses Repo enthält nur Programmcode, keine Einsatzdaten.

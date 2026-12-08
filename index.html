@@ -14,7 +14,7 @@
 <style>
   :root {
     --rot: #b01e1e; --rot-hell: #fbeaea; --text: #1c1c1e; --grau: #6e6e73;
-    --linie: #e3e3e8; --flaeche: #f5f5f7; --weiss: #fff; --gruen: #1f7a3a;
+    --linie: #e3e3e8; --flaeche: #f5f5f7; --weiss: #fff;
   }
   @media (prefers-color-scheme: dark) {
     :root { --text: #f2f2f7; --grau: #a1a1a6; --linie: #38383a; --flaeche: #1c1c1e; --weiss: #000; --rot-hell: #3a1414; }
@@ -22,110 +22,147 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
     margin: 0; font: 16px/1.45 -apple-system, system-ui, sans-serif; color: var(--text); background: var(--weiss);
-    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    padding-bottom: env(safe-area-inset-bottom);
   }
-  header { background: var(--rot); color: #fff; padding: 14px 16px 12px; }
-  header h1 { margin: 0; font-size: 19px; }
+  header {
+    background: var(--rot); color: #fff; padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+    position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px;
+  }
+  header .titel { flex: 1; min-width: 0; }
+  header h1 { margin: 0; font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   header .sub { font-size: 13px; opacity: .85; }
+  .kopfknopf { background: rgba(255,255,255,.18); color: #fff; border: none; border-radius: 9px; padding: 8px 11px; font: inherit; font-weight: 600; flex: none; }
   main { padding: 14px 16px 120px; max-width: 640px; margin: 0 auto; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--grau); margin: 20px 0 8px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--grau); margin: 22px 0 8px; }
+  .versteckt { display: none !important; }
+
+  /* Einsatzliste */
+  .einsatz { display: block; width: 100%; text-align: left; border: 1px solid var(--linie); background: var(--flaeche); color: var(--text);
+    border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; font: inherit; }
+  .einsatz .e-titel { font-weight: 600; font-size: 17px; }
+  .einsatz .e-meta { font-size: 13px; color: var(--grau); margin-top: 2px; }
+  .einsatz .e-letzt { font-size: 14px; color: var(--grau); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .einsatz.aktuell { border-color: var(--rot); }
+
+  /* Diktat */
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip {
-    border: 1px solid var(--linie); background: var(--flaeche); color: var(--text);
-    padding: 8px 12px; border-radius: 18px; font-size: 15px;
-  }
+  .chip { border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); padding: 8px 12px; border-radius: 18px; font-size: 15px; }
   .chip.aktiv { background: var(--rot); border-color: var(--rot); color: #fff; }
-  .mic-wrap { display: flex; flex-direction: column; align-items: center; margin: 22px 0 6px; }
-  #mic {
-    width: 132px; height: 132px; border-radius: 50%; border: none; background: var(--rot); color: #fff;
-    font-size: 17px; font-weight: 600; box-shadow: 0 6px 18px rgba(176,30,30,.35);
-  }
+  .mic-wrap { display: flex; flex-direction: column; align-items: center; margin: 20px 0 4px; }
+  #mic { width: 124px; height: 124px; border-radius: 50%; border: none; background: var(--rot); color: #fff;
+    font-size: 17px; font-weight: 600; box-shadow: 0 6px 18px rgba(176,30,30,.35); }
   #mic.laeuft { background: #fff; color: var(--rot); border: 6px solid var(--rot); animation: puls 1.2s infinite; }
   @keyframes puls { 50% { box-shadow: 0 0 0 14px rgba(176,30,30,.15); } }
   #status { margin-top: 10px; font-size: 14px; color: var(--grau); text-align: center; min-height: 20px; }
-  #live { margin-top: 8px; min-height: 24px; font-style: italic; color: var(--grau); text-align: center; }
-  textarea {
-    width: 100%; min-height: 84px; font: inherit; padding: 10px; border-radius: 10px;
-    border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); resize: vertical;
-  }
-  .btn {
-    border: none; border-radius: 10px; padding: 11px 14px; font: inherit; font-weight: 600;
-    background: var(--flaeche); color: var(--text); border: 1px solid var(--linie);
-  }
+  #live { margin-top: 6px; min-height: 20px; font-style: italic; color: var(--grau); text-align: center; }
+  .diag { margin-top: 4px; font-size: 11px; color: var(--grau); text-align: center; }
+  textarea { width: 100%; min-height: 70px; font: inherit; padding: 10px; border-radius: 10px;
+    border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); resize: vertical; }
+  details.tastatur { margin-top: 10px; }
+  details.tastatur summary { font-size: 14px; color: var(--grau); padding: 6px 0; }
+
+  .btn { border-radius: 10px; padding: 11px 14px; font: inherit; font-weight: 600;
+    background: var(--flaeche); color: var(--text); border: 1px solid var(--linie); }
   .btn.primaer { background: var(--rot); color: #fff; border-color: var(--rot); }
+  .btn.gross { width: 100%; padding: 14px; font-size: 17px; }
   .reihe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .reihe .btn { flex: 1 1 140px; }
-  .baustein { border: 1px solid var(--linie); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: var(--flaeche); }
+
+  /* Verlauf (Nachrichten) */
+  .nachricht { border: 1px solid var(--linie); border-radius: 14px 14px 14px 4px; padding: 10px 12px; margin-bottom: 10px; background: var(--flaeche); }
+  .nachricht.neu { animation: neu 1.2s ease-out; }
+  @keyframes neu { from { background: var(--rot-hell); } }
   .kopf { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--grau); }
   .tag { background: var(--rot-hell); color: var(--rot); border-radius: 6px; padding: 1px 7px; font-weight: 600; }
   @media (prefers-color-scheme: dark) { .tag { color: #ff8a8a; } }
-  .baustein .inhalt { margin-top: 4px; white-space: pre-wrap; outline: none; }
-  .baustein .inhalt[contenteditable="true"] { background: var(--weiss); border-radius: 6px; padding: 4px; }
+  .nachricht .inhalt { margin-top: 4px; white-space: pre-wrap; outline: none; }
+  .nachricht .inhalt[contenteditable="true"] { background: var(--weiss); border-radius: 6px; padding: 4px; }
+  .nachricht.laeuft .inhalt, .nachricht.leer .inhalt { font-style: italic; color: var(--grau); }
   .mini { border: none; background: none; color: var(--rot); font: inherit; font-size: 14px; padding: 4px 6px; }
-  .leer { color: var(--grau); font-style: italic; }
+  .leerhinweis { color: var(--grau); font-style: italic; }
   .hinweis { font-size: 13px; color: var(--grau); margin-top: 18px; }
-  .experiment { margin-top: 20px; border: 1px solid var(--linie); border-radius: 10px; padding: 10px 12px; }
-  .experiment summary { font-size: 14px; color: var(--grau); }
-  .diag { margin-top: 6px; font-size: 11px; color: var(--grau); text-align: center; }
-  .schalter { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
-  .schalter input { width: 22px; height: 22px; flex: none; }
-  #toast {
-    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  select.btn { width: 100%; }
+
+  #toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: #1c1c1e; color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px;
-    opacity: 0; transition: opacity .25s; pointer-events: none;
-  }
+    opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 10; }
   #toast.zeigen { opacity: .95; }
 </style>
 </head>
 <body>
-<header>
-  <h1>Einsatz-Diktat</h1>
-  <div class="sub" id="kopfzeile">Test-Version 8 (Whisper) · Daten bleiben auf diesem Gerät</div>
-</header>
-<main>
-  <h2>Abschnitt</h2>
-  <div class="chips" id="abschnitte"></div>
 
-  <div class="mic-wrap">
-    <button id="mic" type="button">Diktieren</button>
-    <div id="status"></div>
-    <div id="live"></div>
-    <div id="diag" class="diag"></div>
-  </div>
+<!-- ===================== ANSICHT: EINSATZLISTE ===================== -->
+<section id="ansicht-liste">
+  <header>
+    <div class="titel">
+      <h1>Einsätze</h1>
+      <div class="sub">Einsatz-Diktat · Daten bleiben auf diesem Gerät</div>
+    </div>
+  </header>
+  <main>
+    <button class="btn primaer gross" id="neuerEinsatz" type="button">+ Neuer Einsatz</button>
+    <h2>Alle Einsätze <span id="einsatzAnzahl"></span></h2>
+    <div id="einsatzListe"></div>
 
-  <h2>Oder per Tastatur-Mikrofon</h2>
-  <textarea id="eingabe" placeholder="Ins Feld tippen und das Mikrofon der Tastatur nutzen …"></textarea>
-  <div class="reihe"><button class="btn" id="hinzufuegen" type="button">Baustein speichern</button></div>
+    <h2>Spracherkennung</h2>
+    <label for="modell" style="font-size:14px">Whisper-Modell (läuft auf dem Gerät, kein Ton verlässt das iPhone)</label>
+    <select id="modell" class="btn" style="margin-top:6px"></select>
+    <div id="modellstatus" class="hinweis" style="margin-top:8px">Modell noch nicht geladen. Beim ersten Mal wird es einmalig heruntergeladen (WLAN empfohlen).</div>
+    <div class="reihe">
+      <button class="btn" id="modellladen" type="button">Modell jetzt laden</button>
+      <button class="btn" id="reset" type="button">Seite neu laden</button>
+    </div>
+    <p class="hinweis">
+      Alle Einsätze liegen nur im Speicher dieses Browsers. Werden die Website-Daten gelöscht, sind sie weg –
+      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 9
+    </p>
+  </main>
+</section>
 
-  <h2>Bausteine <span id="anzahl"></span> · neueste oben</h2>
-  <div id="liste"></div>
+<!-- ===================== ANSICHT: EINSATZ ===================== -->
+<section id="ansicht-einsatz" class="versteckt">
+  <header>
+    <button class="kopfknopf" id="zurueck" type="button">‹ Einsätze</button>
+    <div class="titel">
+      <h1 id="einsatzTitel">Einsatz</h1>
+      <div class="sub" id="einsatzSub"></div>
+    </div>
+  </header>
+  <main>
+    <h2 style="margin-top:6px">Abschnitt</h2>
+    <div class="chips" id="abschnitte"></div>
 
-  <h2>Übergabe</h2>
-  <div class="reihe">
-    <button class="btn primaer" id="kopieren" type="button">Für Copilot kopieren</button>
-    <button class="btn" id="teilen" type="button">Teilen</button>
-  </div>
-  <div class="reihe">
-    <button class="btn" id="datei" type="button">Als .txt sichern</button>
-    <button class="btn" id="neu" type="button">Neuer Einsatz</button>
-  </div>
+    <div class="mic-wrap">
+      <button id="mic" type="button">Diktieren</button>
+      <div id="status"></div>
+      <div id="live"></div>
+      <div id="diag" class="diag"></div>
+    </div>
 
-  <h2>Spracherkennung</h2>
-  <div class="schalter" style="flex-direction:column;gap:6px">
-    <label for="modell">Whisper-Modell (läuft auf dem Gerät, kein Ton verlässt das iPhone)</label>
-    <select id="modell" class="btn" style="width:100%"></select>
-  </div>
-  <div id="modellstatus" class="hinweis" style="margin-top:8px">Modell noch nicht geladen. Beim ersten Mal wird es einmalig heruntergeladen (WLAN empfohlen).</div>
-  <div class="reihe">
-    <button class="btn" id="modellladen" type="button">Modell jetzt laden</button>
-    <button class="btn" id="reset" type="button">Seite neu laden</button>
-  </div>
+    <details class="tastatur">
+      <summary>Per Tastatur-Mikrofon eingeben</summary>
+      <textarea id="eingabe" placeholder="Ins Feld tippen und das Mikrofon der Tastatur nutzen …"></textarea>
+      <div class="reihe"><button class="btn" id="hinzufuegen" type="button">Baustein speichern</button></div>
+    </details>
 
-  <p class="hinweis">
-    Die Bausteine werden nur im Speicher dieses Browsers abgelegt. Nach dem Einsatz bitte als .txt sichern oder an Copilot übergeben.
-    Werden die Website-Daten gelöscht, sind auch die Bausteine weg. · Version 8 (Whisper)
-  </p>
-</main>
+    <h2>Verlauf <span id="anzahl"></span> · neueste oben</h2>
+    <div id="verlauf"></div>
+
+    <h2>Übergabe</h2>
+    <div class="reihe">
+      <button class="btn primaer" id="kopieren" type="button">Für Copilot kopieren</button>
+      <button class="btn" id="teilen" type="button">Teilen</button>
+    </div>
+    <div class="reihe">
+      <button class="btn" id="datei" type="button">Als .txt sichern</button>
+      <button class="btn" id="umbenennen" type="button">Umbenennen</button>
+    </div>
+    <div class="reihe">
+      <button class="btn" id="einsatzLoeschen" type="button">Einsatz löschen</button>
+    </div>
+  </main>
+</section>
+
 <div id="toast"></div>
 
 <script>
@@ -133,29 +170,18 @@
   "use strict";
 
   var ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe"];
-  var SPEICHER_KEY = "einsatzDiktat.v1";
+  var SPEICHER_KEY = "einsatzDiktat.v2";
+  var ALT_KEY = "einsatzDiktat.v1";
 
-  var zustand = { abschnitt: "Allgemein", bausteine: [], start: null };
+  // daten = { einsaetze: [ {id, titel, start, abschnitt, bausteine:[{id, zeit, abschnitt, text, laeuft, leer}]} ], offen: id|null, zuletzt: id|null }
+  var daten = { einsaetze: [], offen: null, zuletzt: null };
   var speicherOk = true;
-
-  function laden() {
-    try {
-      var roh = localStorage.getItem(SPEICHER_KEY);
-      if (roh) {
-        var d = JSON.parse(roh);
-        if (d && Array.isArray(d.bausteine)) zustand = Object.assign(zustand, d);
-      }
-    } catch (e) { speicherOk = false; }
-  }
-  function sichern() {
-    try { localStorage.setItem(SPEICHER_KEY, JSON.stringify(zustand)); }
-    catch (e) { if (speicherOk) { speicherOk = false; toast("Speichern im Browser nicht möglich – bitte als .txt sichern"); } }
-  }
 
   var $ = function (id) { return document.getElementById(id); };
   function zwei(n) { return (n < 10 ? "0" : "") + n; }
   function uhrzeit(d) { return zwei(d.getHours()) + ":" + zwei(d.getMinutes()); }
   function datum(d) { return zwei(d.getDate()) + "." + zwei(d.getMonth() + 1) + "." + d.getFullYear(); }
+  function neueId() { return Date.now() + Math.random(); }
 
   var toastTimer;
   function toast(t) {
@@ -163,38 +189,119 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove("zeigen"); }, 2200);
   }
 
-  /* ---------- Abschnitte ---------- */
-  function zeichneAbschnitte() {
-    var box = $("abschnitte"); box.innerHTML = "";
-    ABSCHNITTE.forEach(function (a) {
-      var b = document.createElement("button");
-      b.type = "button"; b.className = "chip" + (a === zustand.abschnitt ? " aktiv" : ""); b.textContent = a;
-      b.onclick = function () { zustand.abschnitt = a; sichern(); zeichneAbschnitte(); };
+  /* ---------- Speicher ---------- */
+  function laden() {
+    try {
+      var roh = localStorage.getItem(SPEICHER_KEY);
+      if (roh) {
+        var d = JSON.parse(roh);
+        if (d && Array.isArray(d.einsaetze)) daten = Object.assign(daten, d);
+      } else {
+        // Übernahme aus Version 1–8 (ein einzelner Einsatz)
+        var alt = localStorage.getItem(ALT_KEY);
+        if (alt) {
+          var a = JSON.parse(alt);
+          if (a && Array.isArray(a.bausteine) && a.bausteine.length) {
+            var start = a.start || a.bausteine[0].zeit;
+            daten.einsaetze.push({ id: neueId(), titel: "Einsatz " + datum(new Date(start)) + " " + uhrzeit(new Date(start)),
+              start: start, abschnitt: "Allgemein", bausteine: a.bausteine });
+            sichern();
+          }
+        }
+      }
+    } catch (e) { speicherOk = false; }
+    daten.offen = null; // immer mit der Übersicht starten
+  }
+  function sichern() {
+    try { localStorage.setItem(SPEICHER_KEY, JSON.stringify(daten)); }
+    catch (e) { if (speicherOk) { speicherOk = false; toast("Speichern im Browser nicht möglich – bitte als .txt sichern"); } }
+  }
+
+  function einsatz(id) {
+    for (var i = 0; i < daten.einsaetze.length; i++) if (daten.einsaetze[i].id === id) return daten.einsaetze[i];
+    return null;
+  }
+  function offenerEinsatz() { return daten.offen != null ? einsatz(daten.offen) : null; }
+
+  function neuerEinsatz() {
+    var jetzt = new Date();
+    var e = { id: neueId(), titel: "Einsatz " + datum(jetzt) + " " + uhrzeit(jetzt), start: jetzt.toISOString(), abschnitt: "Allgemein", bausteine: [] };
+    daten.einsaetze.push(e); sichern();
+    return e;
+  }
+
+  /* ---------- Ansichten ---------- */
+  function zeigeListe() {
+    daten.offen = null; sichern();
+    $("ansicht-einsatz").classList.add("versteckt");
+    $("ansicht-liste").classList.remove("versteckt");
+    zeichneEinsatzListe(); window.scrollTo(0, 0);
+  }
+  function oeffneEinsatz(id) {
+    var e = einsatz(id); if (!e) return;
+    daten.offen = id; daten.zuletzt = id; sichern();
+    $("ansicht-liste").classList.add("versteckt");
+    $("ansicht-einsatz").classList.remove("versteckt");
+    $("live").textContent = ""; $("eingabe").value = "";
+    zeichneEinsatzKopf(); zeichneAbschnitte(); zeichneVerlauf(); window.scrollTo(0, 0);
+    try { history.pushState({ einsatz: id }, "", "#einsatz"); } catch (err) {}
+  }
+  window.addEventListener("popstate", function () {
+    if (!$("ansicht-einsatz").classList.contains("versteckt")) zeigeListe();
+  });
+
+  function letzterText(e) {
+    for (var i = e.bausteine.length - 1; i >= 0; i--) if (!e.bausteine[i].laeuft && !e.bausteine[i].leer) return e.bausteine[i].text;
+    return "";
+  }
+
+  function zeichneEinsatzListe() {
+    var box = $("einsatzListe"); box.innerHTML = "";
+    var liste = daten.einsaetze.slice().sort(function (a, b) { return new Date(b.start) - new Date(a.start); });
+    $("einsatzAnzahl").textContent = liste.length ? "(" + liste.length + ")" : "";
+    if (!liste.length) { box.innerHTML = '<div class="leerhinweis">Noch keine Einsätze. Mit „+ Neuer Einsatz“ beginnen.</div>'; return; }
+    liste.forEach(function (e) {
+      var b = document.createElement("button"); b.type = "button";
+      b.className = "einsatz" + (e.id === daten.zuletzt ? " aktuell" : "");
+      var t = document.createElement("div"); t.className = "e-titel"; t.textContent = e.titel;
+      var m = document.createElement("div"); m.className = "e-meta";
+      var n = e.bausteine.length;
+      m.textContent = datum(new Date(e.start)) + " · " + n + (n === 1 ? " Baustein" : " Bausteine") + (e.id === daten.zuletzt ? " · zuletzt geöffnet" : "");
+      var l = document.createElement("div"); l.className = "e-letzt"; l.textContent = letzterText(e) || "–";
+      b.appendChild(t); b.appendChild(m); b.appendChild(l);
+      b.onclick = function () { oeffneEinsatz(e.id); };
       box.appendChild(b);
     });
   }
 
-  /* ---------- Bausteine ---------- */
-  function hinzufuegen(text) {
-    text = (text || "").trim();
-    if (!text) return;
-    var jetzt = new Date();
-    if (!zustand.start) zustand.start = jetzt.toISOString();
-    zustand.bausteine.push({ id: Date.now() + Math.random(), zeit: jetzt.toISOString(), abschnitt: zustand.abschnitt, text: text });
-    sichern(); zeichneListe(); toast("Baustein gespeichert");
+  function zeichneEinsatzKopf() {
+    var e = offenerEinsatz(); if (!e) return;
+    $("einsatzTitel").textContent = e.titel;
+    var n = e.bausteine.length;
+    $("einsatzSub").textContent = "begonnen " + datum(new Date(e.start)) + " " + uhrzeit(new Date(e.start)) + " · " + n + (n === 1 ? " Baustein" : " Bausteine");
   }
 
-  function zeichneListe() {
-    var box = $("liste"); box.innerHTML = "";
-    $("anzahl").textContent = zustand.bausteine.length ? "(" + zustand.bausteine.length + ")" : "";
-    $("kopfzeile").textContent = zustand.start
-      ? "Einsatz vom " + datum(new Date(zustand.start)) + ", erster Baustein " + uhrzeit(new Date(zustand.start))
-      : "Test-Version 8 (Whisper) · Daten bleiben auf diesem Gerät";
-    if (!zustand.bausteine.length) {
-      box.innerHTML = '<div class="leer">Noch keine Bausteine.</div>'; return;
-    }
-    zustand.bausteine.slice().reverse().forEach(function (b) {
-      var el = document.createElement("div"); el.className = "baustein";
+  function zeichneAbschnitte() {
+    var e = offenerEinsatz(); if (!e) return;
+    var box = $("abschnitte"); box.innerHTML = "";
+    ABSCHNITTE.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (a === e.abschnitt ? " aktiv" : ""); b.textContent = a;
+      b.onclick = function () { e.abschnitt = a; sichern(); zeichneAbschnitte(); };
+      box.appendChild(b);
+    });
+  }
+
+  var neuesteId = null;
+  function zeichneVerlauf() {
+    var e = offenerEinsatz(); if (!e) return;
+    var box = $("verlauf"); box.innerHTML = "";
+    $("anzahl").textContent = e.bausteine.length ? "(" + e.bausteine.length + ")" : "";
+    zeichneEinsatzKopf();
+    if (!e.bausteine.length) { box.innerHTML = '<div class="leerhinweis">Noch keine Bausteine. Abschnitt wählen und „Diktieren“ tippen.</div>'; return; }
+    e.bausteine.slice().reverse().forEach(function (b) {
+      var el = document.createElement("div");
+      el.className = "nachricht" + (b.laeuft ? " laeuft" : "") + (b.leer ? " leer" : "") + (b.id === neuesteId ? " neu" : "");
       var kopf = document.createElement("div"); kopf.className = "kopf";
       var links = document.createElement("span");
       links.innerHTML = uhrzeit(new Date(b.zeit)) + ' · <span class="tag"></span>';
@@ -202,73 +309,101 @@
       var rechts = document.createElement("span");
       var bearb = document.createElement("button"); bearb.className = "mini"; bearb.type = "button"; bearb.textContent = "Bearbeiten";
       var loesch = document.createElement("button"); loesch.className = "mini"; loesch.type = "button"; loesch.textContent = "Löschen";
-      rechts.appendChild(bearb); rechts.appendChild(loesch);
+      if (!b.laeuft) rechts.appendChild(bearb);
+      rechts.appendChild(loesch);
       kopf.appendChild(links); kopf.appendChild(rechts);
       var inhalt = document.createElement("div"); inhalt.className = "inhalt"; inhalt.textContent = b.text;
-      if (b.laeuft) inhalt.style.fontStyle = "italic";
       bearb.onclick = function () {
         if (inhalt.isContentEditable) {
-          inhalt.contentEditable = "false"; b.text = inhalt.innerText.trim(); b.leer = false; sichern(); bearb.textContent = "Bearbeiten"; toast("Geändert");
+          inhalt.contentEditable = "false"; b.text = inhalt.innerText.trim(); b.leer = false; sichern();
+          bearb.textContent = "Bearbeiten"; el.classList.remove("leer"); toast("Geändert");
         } else {
+          if (b.leer) inhalt.textContent = "";
           inhalt.contentEditable = "true"; inhalt.focus(); bearb.textContent = "Fertig";
         }
       };
-      var loeschBereit = false;
+      var bereit = false;
       loesch.onclick = function () {
-        if (!loeschBereit) { loeschBereit = true; loesch.textContent = "Wirklich?"; setTimeout(function () { loeschBereit = false; loesch.textContent = "Löschen"; }, 3000); return; }
-        var pos = zustand.bausteine.indexOf(b); if (pos >= 0) zustand.bausteine.splice(pos, 1); sichern(); zeichneListe();
+        if (!bereit) { bereit = true; loesch.textContent = "Wirklich?"; setTimeout(function () { bereit = false; loesch.textContent = "Löschen"; }, 3000); return; }
+        var pos = e.bausteine.indexOf(b); if (pos >= 0) e.bausteine.splice(pos, 1);
+        sichern(); zeichneVerlauf();
       };
       el.appendChild(kopf); el.appendChild(inhalt); box.appendChild(el);
     });
+    neuesteId = null;
   }
 
-  function exportText(fuerCopilot) {
+  /* ---------- Bausteine ---------- */
+  function bausteinAnlegen(e, felder) {
+    var b = Object.assign({ id: neueId(), zeit: new Date().toISOString(), abschnitt: e.abschnitt, text: "" }, felder);
+    e.bausteine.push(b); neuesteId = b.id; sichern();
+    if (offenerEinsatz() === e) zeichneVerlauf();
+    return b;
+  }
+
+  function findeBaustein(id) {
+    for (var i = 0; i < daten.einsaetze.length; i++) {
+      var e = daten.einsaetze[i];
+      for (var j = 0; j < e.bausteine.length; j++) if (e.bausteine[j].id === id) return { e: e, b: e.bausteine[j] };
+    }
+    return null;
+  }
+
+  function setzeBausteinText(id, text) {
+    var f = findeBaustein(id); if (!f) return;
+    f.b.laeuft = false;
+    if (text) { f.b.text = text; f.b.leer = false; }
+    else { f.b.text = "[Nichts erkannt – bitte neu diktieren oder löschen]"; f.b.leer = true; }
+    sichern();
+    if (offenerEinsatz() === f.e) zeichneVerlauf();
+  }
+
+  $("hinzufuegen").onclick = function () {
+    var e = offenerEinsatz(); var t = $("eingabe").value.trim();
+    if (!e || !t) return;
+    bausteinAnlegen(e, { text: t }); $("eingabe").value = ""; toast("Baustein gespeichert");
+  };
+
+  /* ---------- Export ---------- */
+  function exportText(e, fuerCopilot) {
     var zeilen = [];
     if (fuerCopilot) zeilen.push("Erstelle den Einsatzbericht aus folgenden Diktat-Bausteinen (Uhrzeit = Zeitpunkt des Diktats, Abschnitt = Zuordnung beim Diktieren):", "");
-    zeilen.push("EINSATZ-DIKTAT " + (zustand.start ? datum(new Date(zustand.start)) : datum(new Date())));
-    zustand.bausteine.forEach(function (b) {
+    zeilen.push("EINSATZ-DIKTAT: " + e.titel);
+    e.bausteine.forEach(function (b) {
       if (b.laeuft || b.leer) return;
       zeilen.push("[" + uhrzeit(new Date(b.zeit)) + "] [" + b.abschnitt + "] " + b.text);
     });
     return zeilen.join("\n");
   }
+  function hatInhalt(e) { return e && e.bausteine.some(function (b) { return !b.laeuft && !b.leer; }); }
 
-  /* ---------- Übergabe ---------- */
   function kopieren(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text);
-    }
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
     return new Promise(function (ok, fehler) {
       var t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
-      try { document.execCommand("copy") ? ok() : fehler(); } catch (e) { fehler(e); }
+      try { document.execCommand("copy") ? ok() : fehler(); } catch (err) { fehler(err); }
       document.body.removeChild(t);
     });
   }
-
   $("kopieren").onclick = function () {
-    if (!zustand.bausteine.length) { toast("Keine Bausteine"); return; }
-    kopieren(exportText(true)).then(function () { toast("Kopiert – jetzt im Copilot-Agenten einfügen"); },
-                                    function () { toast("Kopieren nicht möglich"); });
+    var e = offenerEinsatz(); if (!hatInhalt(e)) { toast("Keine Bausteine"); return; }
+    kopieren(exportText(e, true)).then(function () { toast("Kopiert – jetzt im Copilot-Agenten einfügen"); },
+                                       function () { toast("Kopieren nicht möglich"); });
   };
-
   $("teilen").onclick = function () {
-    if (!zustand.bausteine.length) { toast("Keine Bausteine"); return; }
-    if (navigator.share) {
-      navigator.share({ title: "Einsatz-Diktat", text: exportText(true) }).catch(function () {});
-    } else { toast("Teilen wird hier nicht unterstützt"); }
+    var e = offenerEinsatz(); if (!hatInhalt(e)) { toast("Keine Bausteine"); return; }
+    if (navigator.share) navigator.share({ title: e.titel, text: exportText(e, true) }).catch(function () {});
+    else toast("Teilen wird hier nicht unterstützt");
   };
-
-  function dateiname() {
-    var d = zustand.start ? new Date(zustand.start) : new Date();
+  function dateiname(e) {
+    var d = new Date(e.start);
     return "Einsatz_" + d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()) + "_" + zwei(d.getHours()) + zwei(d.getMinutes()) + ".txt";
   }
-
   $("datei").onclick = function () {
-    if (!zustand.bausteine.length) { toast("Keine Bausteine"); return; }
-    var name = dateiname();
-    var blob = new Blob([exportText(false)], { type: "text/plain" });
-    var file;
-    try { file = new File([blob], name, { type: "text/plain" }); } catch (e) {}
+    var e = offenerEinsatz(); if (!hatInhalt(e)) { toast("Keine Bausteine"); return; }
+    var name = dateiname(e);
+    var blob = new Blob([exportText(e, false)], { type: "text/plain" });
+    var file; try { file = new File([blob], name, { type: "text/plain" }); } catch (err) {}
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
       navigator.share({ files: [file], title: name }).catch(function () {});
     } else {
@@ -278,20 +413,39 @@
     }
   };
 
-  var neuBereit = false;
-  $("neu").onclick = function () {
-    if (!neuBereit) { neuBereit = true; $("neu").textContent = "Alles löschen?"; setTimeout(function () { neuBereit = false; $("neu").textContent = "Neuer Einsatz"; }, 3000); return; }
-    zustand.bausteine = []; zustand.start = null; zustand.abschnitt = "Allgemein";
-    neuBereit = false; $("neu").textContent = "Neuer Einsatz";
-    sichern(); zeichneAbschnitte(); zeichneListe(); toast("Neuer Einsatz begonnen");
+  /* ---------- Einsatz verwalten ---------- */
+  $("neuerEinsatz").onclick = function () { var e = neuerEinsatz(); oeffneEinsatz(e.id); toast("Neuer Einsatz angelegt"); };
+  $("zurueck").onclick = function () {
+    if (location.hash === "#einsatz") { try { history.back(); return; } catch (err) {} }
+    zeigeListe();
   };
-
-  $("hinzufuegen").onclick = function () {
-    hinzufuegen($("eingabe").value); $("eingabe").value = "";
+  $("umbenennen").onclick = function () {
+    var e = offenerEinsatz(); if (!e) return;
+    var h = $("einsatzTitel");
+    h.contentEditable = "true"; h.style.whiteSpace = "normal"; h.focus();
+    try { document.execCommand("selectAll", false, null); } catch (err) {}
+    toast("Titel tippen, dann außerhalb tippen");
+    h.onblur = function () {
+      h.contentEditable = "false"; h.style.whiteSpace = "";
+      var t = h.textContent.trim(); if (t) { e.titel = t; sichern(); } else h.textContent = e.titel;
+      h.onblur = null;
+    };
+    h.onkeydown = function (ev) { if (ev.key === "Enter") { ev.preventDefault(); h.blur(); } };
+  };
+  var loeschBereit = false;
+  $("einsatzLoeschen").onclick = function () {
+    var e = offenerEinsatz(); if (!e) return;
+    if (!loeschBereit) {
+      loeschBereit = true; $("einsatzLoeschen").textContent = "Wirklich ganzen Einsatz löschen?";
+      setTimeout(function () { loeschBereit = false; $("einsatzLoeschen").textContent = "Einsatz löschen"; }, 3500); return;
+    }
+    loeschBereit = false; $("einsatzLoeschen").textContent = "Einsatz löschen";
+    daten.einsaetze = daten.einsaetze.filter(function (x) { return x !== e; });
+    if (daten.zuletzt === e.id) daten.zuletzt = null;
+    sichern(); toast("Einsatz gelöscht"); $("zurueck").onclick();
   };
 
   /* ---------- Spracherkennung: Whisper auf dem Gerät ---------- */
-  // Aufnahme per MediaRecorder, Umwandlung in einem Web Worker (whisper-worker.js).
   var MODELL_KEY = "einsatzDiktat.modell";
   var MODELLE = {
     "Xenova/whisper-tiny": "Klein (ca. 40 MB, schnell)",
@@ -302,21 +456,14 @@
 
   function setStatus(t) { $("status").textContent = t; }
   function setModellStatus(t) { $("modellstatus").textContent = t; }
-  function log(e) {
-    protokoll.push(e); if (protokoll.length > 10) protokoll.shift();
-    $("diag").textContent = "Ablauf: " + protokoll.join(" › ");
-  }
+  function log(t) { protokoll.push(t); if (protokoll.length > 10) protokoll.shift(); $("diag").textContent = "Ablauf: " + protokoll.join(" › "); }
   function modell() {
     try { var m = localStorage.getItem(MODELL_KEY); if (m && MODELLE[m]) return m; } catch (e) {}
     return "Xenova/whisper-base";
   }
-
-  // Modellauswahl
   (function () {
     var sel = $("modell");
-    Object.keys(MODELLE).forEach(function (k) {
-      var o = document.createElement("option"); o.value = k; o.textContent = MODELLE[k]; sel.appendChild(o);
-    });
+    Object.keys(MODELLE).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = MODELLE[k]; sel.appendChild(o); });
     sel.value = modell();
     sel.onchange = function () {
       try { localStorage.setItem(MODELL_KEY, sel.value); } catch (e) {}
@@ -327,13 +474,10 @@
   var dateiFortschritt = {};
   function holeWorker() {
     if (worker) return worker;
-    try {
-      worker = new Worker("whisper-worker.js", { type: "module" });
-    } catch (e) {
-      setModellStatus("Worker konnte nicht gestartet werden: " + e.message); return null;
-    }
-    worker.onmessage = function (e) {
-      var d = e.data || {};
+    try { worker = new Worker("whisper-worker.js", { type: "module" }); }
+    catch (e) { setModellStatus("Worker konnte nicht gestartet werden: " + e.message); return null; }
+    worker.onmessage = function (ev) {
+      var d = ev.data || {};
       if (d.typ === "fortschritt") {
         var p = d.p || {};
         if (p.status === "progress" && p.file && p.total) {
@@ -341,9 +485,7 @@
           var g = 0, t = 0;
           Object.keys(dateiFortschritt).forEach(function (k) { g += dateiFortschritt[k].geladen; t += dateiFortschritt[k].gesamt; });
           setModellStatus("Modell wird geladen: " + Math.round(g / 1048576) + " von " + Math.round(t / 1048576) + " MB");
-        } else if (p.status === "ready") {
-          setModellStatus("Modell wird vorbereitet …");
-        }
+        } else if (p.status === "ready") setModellStatus("Modell wird vorbereitet …");
       } else if (d.typ === "bereit") {
         modellBereit = true; dateiFortschritt = {};
         try { localStorage.setItem("einsatzDiktat.modellGeladen", d.modell); } catch (e) {}
@@ -351,7 +493,7 @@
         log("modell bereit");
       } else if (d.typ === "ergebnis") {
         warteschlange = Math.max(0, warteschlange - 1);
-        setzeBausteinText(d.id, d.text || "", false);
+        setzeBausteinText(d.id, d.text || "");
         log("text " + (d.dauer / 1000).toFixed(1) + " s, " + (d.text || "").length + " Zeichen");
         if (!d.text) toast("Nichts erkannt");
         else { toast("Baustein gespeichert"); $("live").textContent = "Erkannt: " + d.text; }
@@ -359,9 +501,9 @@
       } else if (d.typ === "fehler") {
         warteschlange = Math.max(0, warteschlange - 1);
         log("fehler");
-        if (d.id) setzeBausteinText(d.id, "[Umwandlung fehlgeschlagen: " + d.meldung + "]", false);
+        if (d.id) { var f = findeBaustein(d.id); if (f) { f.b.laeuft = false; f.b.leer = true; f.b.text = "[Umwandlung fehlgeschlagen: " + d.meldung + "]"; sichern(); zeichneVerlauf(); } }
         setModellStatus("Fehler: " + d.meldung);
-        if (!aktiv) setStatus("Fehler bei der Umwandlung – Details unter „Spracherkennung“.");
+        if (!aktiv) setStatus("Fehler bei der Umwandlung – Details in der Einsatzliste unter „Spracherkennung“.");
       }
     };
     worker.onerror = function (e) {
@@ -370,7 +512,6 @@
     };
     return worker;
   }
-
   function modellLaden() {
     var w = holeWorker(); if (!w) return;
     if (!modellBereit) setModellStatus("Modell wird geladen …");
@@ -378,42 +519,23 @@
   }
   $("modellladen").onclick = modellLaden;
 
-  function setzeBausteinText(id, text, laeuft) {
-    for (var i = 0; i < zustand.bausteine.length; i++) {
-      var b = zustand.bausteine[i];
-      if (b.id === id) {
-        if (!text && !laeuft) { b.text = "[Nichts erkannt – bitte neu diktieren oder löschen]"; b.laeuft = false; b.leer = true; }
-        else { b.text = text; b.laeuft = !!laeuft; }
-        break;
-      }
-    }
-    sichern(); zeichneListe();
-  }
-
-  // Audio (beliebiges Format) -> 16 kHz Mono Float32Array
   function zuSechzehnKilohertz(blob) {
     return blob.arrayBuffer().then(function (buf) {
       var AC = window.AudioContext || window.webkitAudioContext;
       var ctx = new AC();
-      return new Promise(function (ok, fehler) {
-        ctx.decodeAudioData(buf, ok, fehler);
-      }).then(function (audio) {
+      return new Promise(function (ok, fehler) { ctx.decodeAudioData(buf, ok, fehler); }).then(function (audio) {
         try { ctx.close(); } catch (e) {}
-        var laenge = Math.ceil(audio.duration * 16000);
-        var off = new OfflineAudioContext(1, laenge, 16000);
-        var quelle = off.createBufferSource();
-        quelle.buffer = audio; quelle.connect(off.destination); quelle.start();
+        var off = new OfflineAudioContext(1, Math.ceil(audio.duration * 16000), 16000);
+        var q = off.createBufferSource(); q.buffer = audio; q.connect(off.destination); q.start();
         return off.startRendering();
-      }).then(function (gerendert) { return gerendert.getChannelData(0); });
+      }).then(function (r) { return r.getChannelData(0); });
     });
   }
 
   if (!navigator.mediaDevices || !window.MediaRecorder) {
     $("mic").disabled = true; $("mic").style.opacity = .4;
     setStatus("Aufnahme im Browser nicht möglich – bitte Tastatur-Mikrofon nutzen.");
-  } else {
-    setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
-  }
+  } else setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
 
   function starteAufnahme() {
     log("start");
@@ -421,112 +543,101 @@
     navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
       .then(function (s) {
         if (!aktiv) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+        var e = offenerEinsatz();
         strom = s; teile = [];
-        aufnahmeInfo = { zeit: new Date().toISOString(), abschnitt: zustand.abschnitt };
+        aufnahmeInfo = { einsatzId: e ? e.id : null, zeit: new Date().toISOString(), abschnitt: e ? e.abschnitt : "Allgemein" };
         rekorder = new MediaRecorder(s);
-        rekorder.ondataavailable = function (e) { if (e.data && e.data.size) teile.push(e.data); };
+        rekorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) teile.push(ev.data); };
         rekorder.onstop = verarbeiteAufnahme;
         rekorder.start();
         log("mikro");
-        setStatus("Aufnahme läuft – Abschnitt: " + zustand.abschnitt);
+        setStatus("Aufnahme läuft – Abschnitt: " + aufnahmeInfo.abschnitt);
       })
       .catch(function (e) {
         aktiv = false; aktualisiereKnopf(); log("kein mikro");
         setStatus("Kein Zugriff aufs Mikrofon: " + (e.name || e.message));
       });
   }
-
   function stoppeAufnahme() {
     aktiv = false; aktualisiereKnopf();
     if (rekorder && rekorder.state !== "inactive") { try { rekorder.stop(); } catch (e) {} }
     if (strom) { strom.getTracks().forEach(function (t) { t.stop(); }); strom = null; }
   }
-
   function verarbeiteAufnahme() {
     log("ende");
-    var typ = (rekorder && rekorder.mimeType) || "audio/mp4";
-    var blob = new Blob(teile, { type: typ });
+    var blob = new Blob(teile, { type: (rekorder && rekorder.mimeType) || "audio/mp4" });
     rekorder = null; teile = [];
     if (!blob.size) { setStatus("Keine Aufnahme – bitte erneut versuchen."); return; }
     var info = aufnahmeInfo;
-    var id = Date.now() + Math.random();
-    if (!zustand.start) zustand.start = info.zeit;
-    zustand.bausteine.push({ id: id, zeit: info.zeit, abschnitt: info.abschnitt, text: "… wird umgewandelt", laeuft: true });
-    sichern(); zeichneListe();
+    var e = einsatz(info.einsatzId) || offenerEinsatz();
+    if (!e) { setStatus("Kein Einsatz geöffnet."); return; }
+    var b = bausteinAnlegen(e, { zeit: info.zeit, abschnitt: info.abschnitt, text: "… wird umgewandelt", laeuft: true });
     warteschlange++;
     setStatus(modellBereit ? "Wandle um …" : "Wandle um, sobald das Modell geladen ist …");
     zuSechzehnKilohertz(blob).then(function (audio) {
       log("audio " + (audio.length / 16000).toFixed(1) + " s");
-      holeWorker().postMessage({ typ: "umwandeln", id: id, modell: modell(), audio: audio }, [audio.buffer]);
-    }).catch(function (e) {
+      holeWorker().postMessage({ typ: "umwandeln", id: b.id, modell: modell(), audio: audio }, [audio.buffer]);
+    }).catch(function (err) {
       warteschlange = Math.max(0, warteschlange - 1);
-      setzeBausteinText(id, "[Audio konnte nicht gelesen werden: " + (e && e.message || e) + "]", false);
+      b.laeuft = false; b.leer = true; b.text = "[Audio konnte nicht gelesen werden: " + (err && err.message || err) + "]";
+      sichern(); zeichneVerlauf();
     });
   }
-
   function aktualisiereKnopf() {
     $("mic").classList.toggle("laeuft", aktiv);
     $("mic").textContent = aktiv ? "Beenden" : "Diktieren";
   }
-
   $("mic").onclick = function () {
     if (aktiv) { stoppeAufnahme(); return; }
-    aktiv = true; protokoll = []; aktualisiereKnopf();
+    if (!offenerEinsatz()) return;
+    aktiv = true; protokoll = []; $("live").textContent = ""; aktualisiereKnopf();
     setStatus("Mikrofon wird geöffnet …");
     starteAufnahme();
   };
-
   $("reset").onclick = function () { location.replace(location.pathname); };
-
-  function nachDemLaden() {
-    // Bausteine, deren Umwandlung durch Schließen der Seite abgebrochen wurde, markieren
-    var geaendert = false;
-    zustand.bausteine.forEach(function (b) { if (b.laeuft) { b.laeuft = false; b.text = "[Umwandlung abgebrochen – bitte neu diktieren]"; geaendert = true; } });
-    if (geaendert) { sichern(); zeichneListe(); }
-    // Modell im Hintergrund vorladen, wenn es schon einmal geladen wurde (liegt dann im Cache)
-    try { if (localStorage.getItem("einsatzDiktat.modellGeladen") === modell()) modellLaden(); } catch (e) {}
-  }
 
   /* ---------- Übernahme aus Kurzbefehl (?text=...&abschnitt=...) ---------- */
   function abschnittErkennen(text) {
-    // "Lage: ..." oder "Abschnitt Lage ..." am Anfang des Diktats erkennen
     var t = text.trim(), klein = t.toLowerCase().replace(/^abschnitt\s+/, "");
     for (var i = 0; i < ABSCHNITTE.length; i++) {
-      var a = ABSCHNITTE[i], k = a.toLowerCase();
-      var varianten = [k, k.split("/")[0]];
+      var k = ABSCHNITTE[i].toLowerCase(), varianten = [k, k.split("/")[0]];
       for (var j = 0; j < varianten.length; j++) {
         if (klein.indexOf(varianten[j]) === 0) {
           var rest = klein.slice(varianten[j].length);
-          if (rest === "" || /^[\s:,.\-]/.test(rest)) {
-            var abgeschnitten = t.slice(t.length - rest.length).replace(/^[\s:,.\-]+/, "");
-            return { abschnitt: a, text: abgeschnitten };
-          }
+          if (rest === "" || /^[\s:,.\-]/.test(rest)) return { abschnitt: ABSCHNITTE[i], text: t.slice(t.length - rest.length).replace(/^[\s:,.\-]+/, "") };
         }
       }
     }
     return null;
   }
-
   function uebernahmeAusUrl() {
     var q = new URLSearchParams(location.search);
     var text = q.get("text");
     if (!text) return;
     try { history.replaceState(null, "", location.pathname); } catch (e) {}
-    var schluessel = "einsatzDiktat.letzteUebernahme";
     var kennung = text + "|" + (q.get("abschnitt") || "") + "|" + (q.get("t") || "");
-    try { if (sessionStorage.getItem(schluessel) === kennung) return; sessionStorage.setItem(schluessel, kennung); } catch (e) {}
-    var vorher = zustand.abschnitt;
-    var abschnitt = q.get("abschnitt");
-    var gefunden = abschnittErkennen(text);
-    if (abschnitt && ABSCHNITTE.indexOf(abschnitt) >= 0) zustand.abschnitt = abschnitt;
-    else if (gefunden) { zustand.abschnitt = gefunden.abschnitt; text = gefunden.text; }
-    else zustand.abschnitt = "Allgemein";
-    hinzufuegen(text);
-    zustand.abschnitt = vorher; sichern(); zeichneAbschnitte();
+    try { if (sessionStorage.getItem("einsatzDiktat.letzteUebernahme") === kennung) return; sessionStorage.setItem("einsatzDiktat.letzteUebernahme", kennung); } catch (e) {}
+    // Ziel: zuletzt geöffneter Einsatz, sonst ein neuer
+    var e = (daten.zuletzt != null && einsatz(daten.zuletzt)) || neuerEinsatz();
+    var abschnitt = q.get("abschnitt"), gefunden = abschnittErkennen(text);
+    if (abschnitt && ABSCHNITTE.indexOf(abschnitt) >= 0) {}
+    else if (gefunden) { abschnitt = gefunden.abschnitt; text = gefunden.text; }
+    else abschnitt = "Allgemein";
+    bausteinAnlegen(e, { abschnitt: abschnitt, text: text });
+    oeffneEinsatz(e.id); toast("Baustein übernommen");
   }
 
   /* ---------- Start ---------- */
-  laden(); zeichneAbschnitte(); zeichneListe(); nachDemLaden(); uebernahmeAusUrl();
+  laden();
+  // Umwandlungen, die durch Schließen der Seite abgebrochen wurden, markieren
+  daten.einsaetze.forEach(function (e) {
+    e.bausteine.forEach(function (b) { if (b.laeuft) { b.laeuft = false; b.leer = true; b.text = "[Umwandlung abgebrochen – bitte neu diktieren]"; } });
+  });
+  sichern();
+  if (location.hash) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+  zeigeListe();
+  uebernahmeAusUrl();
+  try { if (localStorage.getItem("einsatzDiktat.modellGeladen") === modell()) modellLaden(); } catch (e) {}
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
