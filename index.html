@@ -78,7 +78,7 @@
 <body>
 <header>
   <h1>Einsatz-Diktat</h1>
-  <div class="sub" id="kopfzeile">Test-Version 2 · Daten bleiben auf diesem Gerät</div>
+  <div class="sub" id="kopfzeile">Test-Version 3 · Daten bleiben auf diesem Gerät</div>
 </header>
 <main>
   <h2>Abschnitt</h2>
@@ -180,7 +180,7 @@
     $("anzahl").textContent = zustand.bausteine.length ? "(" + zustand.bausteine.length + ")" : "";
     $("kopfzeile").textContent = zustand.start
       ? "Einsatz vom " + datum(new Date(zustand.start)) + ", erster Baustein " + uhrzeit(new Date(zustand.start))
-      : "Test-Version 2 · Daten bleiben auf diesem Gerät";
+      : "Test-Version 3 · Daten bleiben auf diesem Gerät";
     if (!zustand.bausteine.length) {
       box.innerHTML = '<div class="leer">Noch keine Bausteine.</div>'; return;
     }
@@ -310,7 +310,7 @@
     var r = new SR();
     erkennung = r;
     r.lang = "de-DE";
-    r.continuous = true;
+    r.continuous = false; // iOS: kontinuierlicher Modus liefert oft nur beim ersten Mal Text
     r.interimResults = true;
     r.onstart = function () { log("start"); };
     r.onaudiostart = function () { log("mikro"); };
