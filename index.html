@@ -80,7 +80,7 @@
 <body>
 <header>
   <h1>Einsatz-Diktat</h1>
-  <div class="sub" id="kopfzeile">Test-Version 4 · Daten bleiben auf diesem Gerät</div>
+  <div class="sub" id="kopfzeile">Test-Version 5 · Daten bleiben auf diesem Gerät</div>
 </header>
 <main>
   <h2>Abschnitt</h2>
@@ -185,7 +185,7 @@
     $("anzahl").textContent = zustand.bausteine.length ? "(" + zustand.bausteine.length + ")" : "";
     $("kopfzeile").textContent = zustand.start
       ? "Einsatz vom " + datum(new Date(zustand.start)) + ", erster Baustein " + uhrzeit(new Date(zustand.start))
-      : "Test-Version 4 · Daten bleiben auf diesem Gerät";
+      : "Test-Version 5 · Daten bleiben auf diesem Gerät";
     if (!zustand.bausteine.length) {
       box.innerHTML = '<div class="leer">Noch keine Bausteine.</div>'; return;
     }
@@ -396,8 +396,46 @@
   };
   $("reset").onclick = function () { location.reload(); };
 
+  /* ---------- Übernahme aus Kurzbefehl (?text=...&abschnitt=...) ---------- */
+  function abschnittErkennen(text) {
+    // "Lage: ..." oder "Abschnitt Lage ..." am Anfang des Diktats erkennen
+    var t = text.trim(), klein = t.toLowerCase().replace(/^abschnitt\s+/, "");
+    for (var i = 0; i < ABSCHNITTE.length; i++) {
+      var a = ABSCHNITTE[i], k = a.toLowerCase();
+      var varianten = [k, k.split("/")[0]];
+      for (var j = 0; j < varianten.length; j++) {
+        if (klein.indexOf(varianten[j]) === 0) {
+          var rest = klein.slice(varianten[j].length);
+          if (rest === "" || /^[\s:,.\-]/.test(rest)) {
+            var abgeschnitten = t.slice(t.length - rest.length).replace(/^[\s:,.\-]+/, "");
+            return { abschnitt: a, text: abgeschnitten };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function uebernahmeAusUrl() {
+    var q = new URLSearchParams(location.search);
+    var text = q.get("text");
+    if (!text) return;
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    var schluessel = "einsatzDiktat.letzteUebernahme";
+    var kennung = text + "|" + (q.get("abschnitt") || "") + "|" + (q.get("t") || "");
+    try { if (sessionStorage.getItem(schluessel) === kennung) return; sessionStorage.setItem(schluessel, kennung); } catch (e) {}
+    var vorher = zustand.abschnitt;
+    var abschnitt = q.get("abschnitt");
+    var gefunden = abschnittErkennen(text);
+    if (abschnitt && ABSCHNITTE.indexOf(abschnitt) >= 0) zustand.abschnitt = abschnitt;
+    else if (gefunden) { zustand.abschnitt = gefunden.abschnitt; text = gefunden.text; }
+    else zustand.abschnitt = "Allgemein";
+    hinzufuegen(text);
+    zustand.abschnitt = vorher; sichern(); zeichneAbschnitte();
+  }
+
   /* ---------- Start ---------- */
-  laden(); zeichneAbschnitte(); zeichneListe();
+  laden(); zeichneAbschnitte(); zeichneListe(); uebernahmeAusUrl();
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
