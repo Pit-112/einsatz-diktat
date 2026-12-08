@@ -80,7 +80,7 @@
 <body>
 <header>
   <h1>Einsatz-Diktat</h1>
-  <div class="sub" id="kopfzeile">Test-Version 7 (Whisper) · Daten bleiben auf diesem Gerät</div>
+  <div class="sub" id="kopfzeile">Test-Version 8 (Whisper) · Daten bleiben auf diesem Gerät</div>
 </header>
 <main>
   <h2>Abschnitt</h2>
@@ -97,7 +97,7 @@
   <textarea id="eingabe" placeholder="Ins Feld tippen und das Mikrofon der Tastatur nutzen …"></textarea>
   <div class="reihe"><button class="btn" id="hinzufuegen" type="button">Baustein speichern</button></div>
 
-  <h2>Bausteine <span id="anzahl"></span></h2>
+  <h2>Bausteine <span id="anzahl"></span> · neueste oben</h2>
   <div id="liste"></div>
 
   <h2>Übergabe</h2>
@@ -123,7 +123,7 @@
 
   <p class="hinweis">
     Die Bausteine werden nur im Speicher dieses Browsers abgelegt. Nach dem Einsatz bitte als .txt sichern oder an Copilot übergeben.
-    Werden die Website-Daten gelöscht, sind auch die Bausteine weg. · Version 7 (Whisper)
+    Werden die Website-Daten gelöscht, sind auch die Bausteine weg. · Version 8 (Whisper)
   </p>
 </main>
 <div id="toast"></div>
@@ -189,11 +189,11 @@
     $("anzahl").textContent = zustand.bausteine.length ? "(" + zustand.bausteine.length + ")" : "";
     $("kopfzeile").textContent = zustand.start
       ? "Einsatz vom " + datum(new Date(zustand.start)) + ", erster Baustein " + uhrzeit(new Date(zustand.start))
-      : "Test-Version 7 (Whisper) · Daten bleiben auf diesem Gerät";
+      : "Test-Version 8 (Whisper) · Daten bleiben auf diesem Gerät";
     if (!zustand.bausteine.length) {
       box.innerHTML = '<div class="leer">Noch keine Bausteine.</div>'; return;
     }
-    zustand.bausteine.forEach(function (b, i) {
+    zustand.bausteine.slice().reverse().forEach(function (b) {
       var el = document.createElement("div"); el.className = "baustein";
       var kopf = document.createElement("div"); kopf.className = "kopf";
       var links = document.createElement("span");
@@ -208,7 +208,7 @@
       if (b.laeuft) inhalt.style.fontStyle = "italic";
       bearb.onclick = function () {
         if (inhalt.isContentEditable) {
-          inhalt.contentEditable = "false"; b.text = inhalt.innerText.trim(); sichern(); bearb.textContent = "Bearbeiten"; toast("Geändert");
+          inhalt.contentEditable = "false"; b.text = inhalt.innerText.trim(); b.leer = false; sichern(); bearb.textContent = "Bearbeiten"; toast("Geändert");
         } else {
           inhalt.contentEditable = "true"; inhalt.focus(); bearb.textContent = "Fertig";
         }
@@ -216,7 +216,7 @@
       var loeschBereit = false;
       loesch.onclick = function () {
         if (!loeschBereit) { loeschBereit = true; loesch.textContent = "Wirklich?"; setTimeout(function () { loeschBereit = false; loesch.textContent = "Löschen"; }, 3000); return; }
-        zustand.bausteine.splice(i, 1); sichern(); zeichneListe();
+        var pos = zustand.bausteine.indexOf(b); if (pos >= 0) zustand.bausteine.splice(pos, 1); sichern(); zeichneListe();
       };
       el.appendChild(kopf); el.appendChild(inhalt); box.appendChild(el);
     });
@@ -227,7 +227,7 @@
     if (fuerCopilot) zeilen.push("Erstelle den Einsatzbericht aus folgenden Diktat-Bausteinen (Uhrzeit = Zeitpunkt des Diktats, Abschnitt = Zuordnung beim Diktieren):", "");
     zeilen.push("EINSATZ-DIKTAT " + (zustand.start ? datum(new Date(zustand.start)) : datum(new Date())));
     zustand.bausteine.forEach(function (b) {
-      if (b.laeuft) return;
+      if (b.laeuft || b.leer) return;
       zeilen.push("[" + uhrzeit(new Date(b.zeit)) + "] [" + b.abschnitt + "] " + b.text);
     });
     return zeilen.join("\n");
@@ -352,8 +352,9 @@
       } else if (d.typ === "ergebnis") {
         warteschlange = Math.max(0, warteschlange - 1);
         setzeBausteinText(d.id, d.text || "", false);
-        log("text " + (d.dauer / 1000).toFixed(1) + " s");
+        log("text " + (d.dauer / 1000).toFixed(1) + " s, " + (d.text || "").length + " Zeichen");
         if (!d.text) toast("Nichts erkannt");
+        else { toast("Baustein gespeichert"); $("live").textContent = "Erkannt: " + d.text; }
         if (!aktiv) setStatus(warteschlange ? "Wandle um … (" + warteschlange + ")" : "Tippen zum Starten, nochmal tippen zum Beenden.");
       } else if (d.typ === "fehler") {
         warteschlange = Math.max(0, warteschlange - 1);
@@ -381,7 +382,7 @@
     for (var i = 0; i < zustand.bausteine.length; i++) {
       var b = zustand.bausteine[i];
       if (b.id === id) {
-        if (!text && !laeuft) { zustand.bausteine.splice(i, 1); }
+        if (!text && !laeuft) { b.text = "[Nichts erkannt – bitte neu diktieren oder löschen]"; b.laeuft = false; b.leer = true; }
         else { b.text = text; b.laeuft = !!laeuft; }
         break;
       }
