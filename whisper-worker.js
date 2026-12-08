@@ -10,13 +10,13 @@ let erkenner = null;
 let geladenesModell = null;
 let ladeVersprechen = null;
 
-function laden(modell) {
+function laden(modell, dtype) {
   if (erkenner && geladenesModell === modell) return Promise.resolve(erkenner);
   if (ladeVersprechen && geladenesModell === modell) return ladeVersprechen;
   geladenesModell = modell;
   erkenner = null;
   ladeVersprechen = pipeline("automatic-speech-recognition", modell, {
-    dtype: "q8",
+    dtype: dtype || "q8",
     device: "wasm",
     progress_callback: (p) => self.postMessage({ typ: "fortschritt", p }),
   }).then((pipe) => {
@@ -33,12 +33,12 @@ function laden(modell) {
 }
 
 self.onmessage = async (e) => {
-  const { typ, id, modell, audio } = e.data || {};
+  const { typ, id, modell, dtype, audio } = e.data || {};
   try {
     if (typ === "laden") {
-      await laden(modell);
+      await laden(modell, dtype);
     } else if (typ === "umwandeln") {
-      const pipe = await laden(modell);
+      const pipe = await laden(modell, dtype);
       const start = performance.now();
       const ergebnis = await pipe(audio, {
         language: "german",

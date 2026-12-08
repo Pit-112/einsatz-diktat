@@ -114,7 +114,7 @@
     </div>
     <p class="hinweis">
       Alle Einsätze liegen nur im Speicher dieses Browsers. Werden die Website-Daten gelöscht, sind sie weg –
-      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 10
+      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 11
     </p>
   </main>
 </section>
@@ -450,8 +450,12 @@
   var MODELLE = {
     "Xenova/whisper-tiny": "Klein (ca. 40 MB, schnell)",
     "Xenova/whisper-base": "Mittel (ca. 80 MB, genauer)",
-    "Xenova/whisper-small": "Groß (ca. 250 MB, deutlich genauer, langsamer)"
+    "Xenova/whisper-small": "Groß (ca. 250 MB, deutlich genauer, langsamer)",
+    "onnx-community/whisper-large-v3-turbo": "Sehr groß – experimentell (ca. 500 MB, large-v3-turbo, sehr langsam)"
   };
+  // Quantisierung je Modell: q8 = 8 bit, q4 = 4 bit (kleiner, für das sehr große Modell nötig)
+  var DTYPE = { "onnx-community/whisper-large-v3-turbo": "q4" };
+  function dtype(m) { return DTYPE[m] || "q8"; }
   var aktiv = false, rekorder = null, strom = null, teile = [], aufnahmeInfo = null;
   var worker = null, modellBereit = false, warteschlange = 0, protokoll = [];
 
@@ -516,7 +520,7 @@
   function modellLaden() {
     var w = holeWorker(); if (!w) return;
     if (!modellBereit) setModellStatus("Modell wird geladen …");
-    w.postMessage({ typ: "laden", modell: modell() });
+    w.postMessage({ typ: "laden", modell: modell(), dtype: dtype(modell()) });
   }
   $("modellladen").onclick = modellLaden;
 
@@ -577,7 +581,7 @@
     setStatus(modellBereit ? "Wandle um …" : "Wandle um, sobald das Modell geladen ist …");
     zuSechzehnKilohertz(blob).then(function (audio) {
       log("audio " + (audio.length / 16000).toFixed(1) + " s");
-      holeWorker().postMessage({ typ: "umwandeln", id: b.id, modell: modell(), audio: audio }, [audio.buffer]);
+      holeWorker().postMessage({ typ: "umwandeln", id: b.id, modell: modell(), dtype: dtype(modell()), audio: audio }, [audio.buffer]);
     }).catch(function (err) {
       warteschlange = Math.max(0, warteschlange - 1);
       b.laeuft = false; b.leer = true; b.text = "[Audio konnte nicht gelesen werden: " + (err && err.message || err) + "]";
