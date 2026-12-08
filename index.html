@@ -114,7 +114,7 @@
     </div>
     <p class="hinweis">
       Alle Einsätze liegen nur im Speicher dieses Browsers. Werden die Website-Daten gelöscht, sind sie weg –
-      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 9
+      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 10
     </p>
   </main>
 </section>
@@ -449,7 +449,8 @@
   var MODELL_KEY = "einsatzDiktat.modell";
   var MODELLE = {
     "Xenova/whisper-tiny": "Klein (ca. 40 MB, schnell)",
-    "Xenova/whisper-base": "Mittel (ca. 80 MB, genauer)"
+    "Xenova/whisper-base": "Mittel (ca. 80 MB, genauer)",
+    "Xenova/whisper-small": "Groß (ca. 250 MB, deutlich genauer, langsamer)"
   };
   var aktiv = false, rekorder = null, strom = null, teile = [], aufnahmeInfo = null;
   var worker = null, modellBereit = false, warteschlange = 0, protokoll = [];
