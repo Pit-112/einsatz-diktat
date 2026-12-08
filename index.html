@@ -64,6 +64,9 @@
   .mini { border: none; background: none; color: var(--rot); font: inherit; font-size: 14px; padding: 4px 6px; }
   .leer { color: var(--grau); font-style: italic; }
   .hinweis { font-size: 13px; color: var(--grau); margin-top: 18px; }
+  .diag { margin-top: 6px; font-size: 11px; color: var(--grau); text-align: center; }
+  .schalter { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+  .schalter input { width: 22px; height: 22px; flex: none; }
   #toast {
     position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: #1c1c1e; color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px;
@@ -75,7 +78,7 @@
 <body>
 <header>
   <h1>Einsatz-Diktat</h1>
-  <div class="sub" id="kopfzeile">Test-Version · Daten bleiben auf diesem Gerät</div>
+  <div class="sub" id="kopfzeile">Test-Version 2 · Daten bleiben auf diesem Gerät</div>
 </header>
 <main>
   <h2>Abschnitt</h2>
@@ -85,6 +88,7 @@
     <button id="mic" type="button">Diktieren</button>
     <div id="status"></div>
     <div id="live"></div>
+    <div id="diag" class="diag"></div>
   </div>
 
   <h2>Oder per Tastatur-Mikrofon</h2>
@@ -103,6 +107,10 @@
     <button class="btn" id="datei" type="button">Als .txt sichern</button>
     <button class="btn" id="neu" type="button">Neuer Einsatz</button>
   </div>
+
+  <h2>Fehlerbehebung</h2>
+  <label class="schalter"><input type="checkbox" id="neuladen"> Nach jedem Diktat neu laden (Workaround, falls die Erkennung nur einmal funktioniert)</label>
+  <div class="reihe"><button class="btn" id="reset" type="button">Spracherkennung zurücksetzen (Seite neu laden)</button></div>
 
   <p class="hinweis">
     Die Bausteine werden nur im Speicher dieses Browsers abgelegt. Nach dem Einsatz bitte als .txt sichern oder an Copilot übergeben.
@@ -172,7 +180,7 @@
     $("anzahl").textContent = zustand.bausteine.length ? "(" + zustand.bausteine.length + ")" : "";
     $("kopfzeile").textContent = zustand.start
       ? "Einsatz vom " + datum(new Date(zustand.start)) + ", erster Baustein " + uhrzeit(new Date(zustand.start))
-      : "Test-Version · Daten bleiben auf diesem Gerät";
+      : "Test-Version 2 · Daten bleiben auf diesem Gerät";
     if (!zustand.bausteine.length) {
       box.innerHTML = '<div class="leer">Noch keine Bausteine.</div>'; return;
     }
@@ -272,10 +280,17 @@
   };
 
   /* ---------- Spracherkennung (Browser) ---------- */
+  // iOS-Safari: Erkennungsobjekte nicht wiederverwenden, sondern je Aufnahme neu anlegen
+  // und alte Objekte vollständig abbauen. Sonst liefert ab der 2. Aufnahme oft nichts mehr.
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var erkennung = null, aktiv = false, gesammelt = "";
+  var erkennung = null, aktiv = false, gesammelt = "", zwischen = "", protokoll = [];
+  var NEULADEN_KEY = "einsatzDiktat.neuladen";
 
   function setStatus(t) { $("status").textContent = t; }
+  function log(e) {
+    protokoll.push(e); if (protokoll.length > 12) protokoll.shift();
+    $("diag").textContent = "Ablauf: " + protokoll.join(" › ");
+  }
 
   if (!SR) {
     $("mic").disabled = true; $("mic").style.opacity = .4;
@@ -284,46 +299,75 @@
     setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
   }
 
-  function starteErkennung() {
-    erkennung = new SR();
-    erkennung.lang = "de-DE";
-    erkennung.continuous = true;
-    erkennung.interimResults = true;
-    erkennung.onresult = function (ev) {
-      var zwischen = "";
-      for (var i = ev.resultIndex; i < ev.results.length; i++) {
-        var r = ev.results[i];
-        if (r.isFinal) gesammelt += r[0].transcript + " ";
-        else zwischen += r[0].transcript;
-      }
-      $("live").textContent = (gesammelt + zwischen).trim();
-    };
-    erkennung.onerror = function (ev) {
-      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-        aktiv = false; setStatus("Kein Zugriff aufs Mikrofon oder Spracherkennung gesperrt."); aktualisiereKnopf();
-      } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
-        setStatus("Fehler: " + ev.error);
-      }
-    };
-    erkennung.onend = function () {
-      // Safari beendet manchmal nach Pausen – solange aktiv, neu starten
-      if (aktiv) { try { erkennung.start(); } catch (e) { stoppe(); } }
-    };
-    erkennung.start();
+  function abbauen(r) {
+    if (!r) return;
+    r.onresult = r.onerror = r.onend = r.onstart = r.onaudiostart = r.onspeechstart = null;
+    try { r.abort(); } catch (e) {}
   }
 
+  function neueErkennung() {
+    abbauen(erkennung);
+    var r = new SR();
+    erkennung = r;
+    r.lang = "de-DE";
+    r.continuous = true;
+    r.interimResults = true;
+    r.onstart = function () { log("start"); };
+    r.onaudiostart = function () { log("mikro"); };
+    r.onspeechstart = function () { log("sprache"); };
+    r.onresult = function (ev) {
+      if (r !== erkennung) return;
+      var z = "", fertig = "";
+      // Alle Ergebnisse dieser Sitzung neu zusammensetzen (vermeidet Doppelungen auf iOS)
+      for (var i = 0; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) fertig += ev.results[i][0].transcript + " ";
+        else z += ev.results[i][0].transcript;
+      }
+      r._fertig = fertig; zwischen = z;
+      $("live").textContent = (gesammelt + fertig + z).trim();
+    };
+    r.onerror = function (ev) {
+      log("fehler:" + ev.error);
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        aktiv = false; aktualisiereKnopf();
+        setStatus("Kein Zugriff aufs Mikrofon oder Spracherkennung gesperrt.");
+      }
+    };
+    r.onend = function () {
+      log("ende");
+      if (r !== erkennung) return;
+      gesammelt += (r._fertig || "") + (zwischen ? zwischen + " " : "");
+      r._fertig = ""; zwischen = "";
+      if (aktiv) {
+        // Safari beendet nach Pausen von selbst: mit NEUEM Objekt weitermachen
+        setTimeout(function () { if (aktiv) { try { neueErkennung(); } catch (e) { stoppe(); } } }, 250);
+      } else {
+        abschliessen();
+      }
+    };
+    r.start();
+  }
+
+  var abschlussTimer = null;
   function stoppe() {
-    aktiv = false;
-    if (erkennung) { try { erkennung.stop(); } catch (e) {} }
-    // kurz warten, damit letzte Ergebnisse ankommen
-    setTimeout(function () {
-      var text = $("live").textContent.trim();
-      if (text) hinzufuegen(text);
-      else toast("Nichts erkannt");
-      gesammelt = ""; $("live").textContent = "";
-      setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
-    }, 600);
-    aktualisiereKnopf();
+    aktiv = false; aktualisiereKnopf();
+    setStatus("Wird abgeschlossen …");
+    if (erkennung) { try { erkennung.stop(); } catch (e) { abschliessen(); } }
+    else abschliessen();
+    // Falls Safari kein "ende" meldet: nach 1,5 s trotzdem abschließen
+    clearTimeout(abschlussTimer);
+    abschlussTimer = setTimeout(abschliessen, 1500);
+  }
+
+  function abschliessen() {
+    clearTimeout(abschlussTimer);
+    if (aktiv) return;
+    var text = (gesammelt + (erkennung && erkennung._fertig || "") + zwischen).trim() || $("live").textContent.trim();
+    abbauen(erkennung); erkennung = null;
+    gesammelt = ""; zwischen = ""; $("live").textContent = "";
+    setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
+    if (text) hinzufuegen(text); else toast("Nichts erkannt");
+    if (text && neuLadenAn()) setTimeout(function () { location.reload(); }, 900);
   }
 
   function aktualisiereKnopf() {
@@ -334,11 +378,18 @@
   $("mic").onclick = function () {
     if (!SR) return;
     if (aktiv) { stoppe(); return; }
-    aktiv = true; gesammelt = ""; $("live").textContent = "";
+    aktiv = true; gesammelt = ""; zwischen = ""; $("live").textContent = ""; protokoll = [];
     setStatus("Aufnahme läuft – Abschnitt: " + zustand.abschnitt);
     aktualisiereKnopf();
-    try { starteErkennung(); } catch (e) { aktiv = false; aktualisiereKnopf(); setStatus("Start nicht möglich: " + e.message); }
+    try { neueErkennung(); } catch (e) { aktiv = false; aktualisiereKnopf(); setStatus("Start nicht möglich: " + e.message); log("startfehler"); }
   };
+
+  function neuLadenAn() { try { return localStorage.getItem(NEULADEN_KEY) === "1"; } catch (e) { return false; } }
+  $("neuladen").checked = neuLadenAn();
+  $("neuladen").onchange = function () {
+    try { localStorage.setItem(NEULADEN_KEY, this.checked ? "1" : "0"); } catch (e) {}
+  };
+  $("reset").onclick = function () { location.reload(); };
 
   /* ---------- Start ---------- */
   laden(); zeichneAbschnitte(); zeichneListe();
