@@ -114,7 +114,7 @@
     </div>
     <p class="hinweis">
       Alle Einsätze liegen nur im Speicher dieses Browsers. Werden die Website-Daten gelöscht, sind sie weg –
-      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 11
+      abgeschlossene Einsätze daher als .txt sichern oder an Copilot übergeben. · Version 12
     </p>
   </main>
 </section>
@@ -309,6 +309,11 @@
       var rechts = document.createElement("span");
       var bearb = document.createElement("button"); bearb.className = "mini"; bearb.type = "button"; bearb.textContent = "Bearbeiten";
       var loesch = document.createElement("button"); loesch.className = "mini"; loesch.type = "button"; loesch.textContent = "Löschen";
+      if (b.leer && b.audio) {
+        var nochmal = document.createElement("button"); nochmal.className = "mini"; nochmal.type = "button"; nochmal.textContent = "Erneut umwandeln";
+        nochmal.onclick = function () { erneutUmwandeln(b); };
+        rechts.appendChild(nochmal);
+      }
       if (!b.laeuft) rechts.appendChild(bearb);
       rechts.appendChild(loesch);
       kopf.appendChild(links); kopf.appendChild(rechts);
@@ -326,7 +331,7 @@
       loesch.onclick = function () {
         if (!bereit) { bereit = true; loesch.textContent = "Wirklich?"; setTimeout(function () { bereit = false; loesch.textContent = "Löschen"; }, 3000); return; }
         var pos = e.bausteine.indexOf(b); if (pos >= 0) e.bausteine.splice(pos, 1);
-        sichern(); zeichneVerlauf();
+        audioLoeschen(b.id); sichern(); zeichneVerlauf();
       };
       el.appendChild(kopf); el.appendChild(inhalt); box.appendChild(el);
     });
@@ -445,6 +450,44 @@
     sichern(); toast("Einsatz gelöscht"); $("zurueck").onclick();
   };
 
+  /* ---------- Audio-Zwischenspeicher (IndexedDB) ---------- */
+  // Aufnahmen bleiben gespeichert, bis sie umgewandelt sind. So kann nach einem Absturz neu umgewandelt werden.
+  var dbVersprechen = null;
+  function db() {
+    if (dbVersprechen) return dbVersprechen;
+    dbVersprechen = new Promise(function (ok, fehler) {
+      try {
+        var r = indexedDB.open("einsatzDiktat", 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore("audio"); };
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = function () { fehler(r.error); };
+      } catch (e) { fehler(e); }
+    });
+    return dbVersprechen;
+  }
+  function audioSpeichern(id, blob) {
+    return db().then(function (d) { return new Promise(function (ok) {
+      var t = d.transaction("audio", "readwrite"); t.objectStore("audio").put(blob, String(id));
+      t.oncomplete = ok; t.onerror = ok;
+    }); }).catch(function () {});
+  }
+  function audioHolen(id) {
+    return db().then(function (d) { return new Promise(function (ok) {
+      var r = d.transaction("audio").objectStore("audio").get(String(id));
+      r.onsuccess = function () { ok(r.result || null); }; r.onerror = function () { ok(null); };
+    }); }).catch(function () { return null; });
+  }
+  function audioLoeschen(id) {
+    return db().then(function (d) { d.transaction("audio", "readwrite").objectStore("audio").delete(String(id)); }).catch(function () {});
+  }
+
+  /* ---------- Absturzerkennung ---------- */
+  // Vor jeder Umwandlung wird das Modell vermerkt und danach gelöscht.
+  // Steht beim Start noch ein Vermerk, hat Safari die Seite während der Umwandlung beendet (meist: zu wenig Speicher).
+  var ABSTURZ_KEY = "einsatzDiktat.umwandlungLaeuft";
+  function vermerkSetzen(m) { try { localStorage.setItem(ABSTURZ_KEY, m); } catch (e) {} }
+  function vermerkLoeschen() { try { localStorage.removeItem(ABSTURZ_KEY); } catch (e) {} }
+
   /* ---------- Spracherkennung: Whisper auf dem Gerät ---------- */
   var MODELL_KEY = "einsatzDiktat.modell";
   var MODELLE = {
@@ -498,6 +541,8 @@
         log("modell bereit");
       } else if (d.typ === "ergebnis") {
         warteschlange = Math.max(0, warteschlange - 1);
+        if (!warteschlange) vermerkLoeschen();
+        if (d.text) { audioLoeschen(d.id); var fb = findeBaustein(d.id); if (fb) fb.b.audio = false; }
         setzeBausteinText(d.id, d.text || "");
         log("text " + (d.dauer / 1000).toFixed(1) + " s, " + (d.text || "").length + " Zeichen");
         if (!d.text) toast("Nichts erkannt");
@@ -505,6 +550,7 @@
         if (!aktiv) setStatus(warteschlange ? "Wandle um … (" + warteschlange + ")" : "Tippen zum Starten, nochmal tippen zum Beenden.");
       } else if (d.typ === "fehler") {
         warteschlange = Math.max(0, warteschlange - 1);
+        if (!warteschlange) vermerkLoeschen();
         log("fehler");
         if (d.id) { var f = findeBaustein(d.id); if (f) { f.b.laeuft = false; f.b.leer = true; f.b.text = "[Umwandlung fehlgeschlagen: " + d.meldung + "]"; sichern(); zeichneVerlauf(); } }
         setModellStatus("Fehler: " + d.meldung);
@@ -576,16 +622,30 @@
     var info = aufnahmeInfo;
     var e = einsatz(info.einsatzId) || offenerEinsatz();
     if (!e) { setStatus("Kein Einsatz geöffnet."); return; }
-    var b = bausteinAnlegen(e, { zeit: info.zeit, abschnitt: info.abschnitt, text: "… wird umgewandelt", laeuft: true });
+    var b = bausteinAnlegen(e, { zeit: info.zeit, abschnitt: info.abschnitt, text: "… wird umgewandelt", laeuft: true, audio: true });
+    audioSpeichern(b.id, blob);
+    umwandeln(b, blob);
+  }
+
+  function umwandeln(b, blob) {
     warteschlange++;
     setStatus(modellBereit ? "Wandle um …" : "Wandle um, sobald das Modell geladen ist …");
     zuSechzehnKilohertz(blob).then(function (audio) {
       log("audio " + (audio.length / 16000).toFixed(1) + " s");
+      vermerkSetzen(modell());
       holeWorker().postMessage({ typ: "umwandeln", id: b.id, modell: modell(), dtype: dtype(modell()), audio: audio }, [audio.buffer]);
     }).catch(function (err) {
       warteschlange = Math.max(0, warteschlange - 1);
       b.laeuft = false; b.leer = true; b.text = "[Audio konnte nicht gelesen werden: " + (err && err.message || err) + "]";
       sichern(); zeichneVerlauf();
+    });
+  }
+
+  function erneutUmwandeln(b) {
+    audioHolen(b.id).then(function (blob) {
+      if (!blob) { toast("Aufnahme nicht mehr vorhanden – bitte neu diktieren"); b.audio = false; sichern(); zeichneVerlauf(); return; }
+      b.laeuft = true; b.leer = false; b.text = "… wird umgewandelt"; sichern(); zeichneVerlauf();
+      umwandeln(b, blob);
     });
   }
   function aktualisiereKnopf() {
@@ -636,9 +696,22 @@
   laden();
   // Umwandlungen, die durch Schließen der Seite abgebrochen wurden, markieren
   daten.einsaetze.forEach(function (e) {
-    e.bausteine.forEach(function (b) { if (b.laeuft) { b.laeuft = false; b.leer = true; b.text = "[Umwandlung abgebrochen – bitte neu diktieren]"; } });
+    e.bausteine.forEach(function (b) { if (b.laeuft) { b.laeuft = false; b.leer = true; b.text = b.audio ? "[Umwandlung abgebrochen – „Erneut umwandeln“ tippen]" : "[Umwandlung abgebrochen – bitte neu diktieren]"; } });
   });
   sichern();
+  try {
+    var abgestuerzt = localStorage.getItem(ABSTURZ_KEY);
+    if (abgestuerzt) {
+      vermerkLoeschen();
+      var reihe = Object.keys(MODELLE), pos = reihe.indexOf(abgestuerzt);
+      if (pos > 0) {
+        var kleiner = reihe[pos - 1];
+        localStorage.setItem(MODELL_KEY, kleiner); $("modell").value = kleiner;
+        setModellStatus("Safari hat die Seite während der Umwandlung mit „" + MODELLE[abgestuerzt] + "“ beendet (vermutlich zu wenig Speicher). Umgestellt auf „" + MODELLE[kleiner] + "“.");
+        setTimeout(function () { toast("Modell zu groß – auf kleineres Modell umgestellt"); }, 600);
+      }
+    }
+  } catch (e) {}
   if (location.hash) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
   zeigeListe();
   uebernahmeAusUrl();
