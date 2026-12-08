@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Einsatz-Diktat">
+<meta name="theme-color" content="#b01e1e">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Einsatz-Diktat</title>
+<style>
+  :root {
+    --rot: #b01e1e; --rot-hell: #fbeaea; --text: #1c1c1e; --grau: #6e6e73;
+    --linie: #e3e3e8; --flaeche: #f5f5f7; --weiss: #fff; --gruen: #1f7a3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --text: #f2f2f7; --grau: #a1a1a6; --linie: #38383a; --flaeche: #1c1c1e; --weiss: #000; --rot-hell: #3a1414; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; font: 16px/1.45 -apple-system, system-ui, sans-serif; color: var(--text); background: var(--weiss);
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  header { background: var(--rot); color: #fff; padding: 14px 16px 12px; }
+  header h1 { margin: 0; font-size: 19px; }
+  header .sub { font-size: 13px; opacity: .85; }
+  main { padding: 14px 16px 120px; max-width: 640px; margin: 0 auto; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--grau); margin: 20px 0 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    border: 1px solid var(--linie); background: var(--flaeche); color: var(--text);
+    padding: 8px 12px; border-radius: 18px; font-size: 15px;
+  }
+  .chip.aktiv { background: var(--rot); border-color: var(--rot); color: #fff; }
+  .mic-wrap { display: flex; flex-direction: column; align-items: center; margin: 22px 0 6px; }
+  #mic {
+    width: 132px; height: 132px; border-radius: 50%; border: none; background: var(--rot); color: #fff;
+    font-size: 17px; font-weight: 600; box-shadow: 0 6px 18px rgba(176,30,30,.35);
+  }
+  #mic.laeuft { background: #fff; color: var(--rot); border: 6px solid var(--rot); animation: puls 1.2s infinite; }
+  @keyframes puls { 50% { box-shadow: 0 0 0 14px rgba(176,30,30,.15); } }
+  #status { margin-top: 10px; font-size: 14px; color: var(--grau); text-align: center; min-height: 20px; }
+  #live { margin-top: 8px; min-height: 24px; font-style: italic; color: var(--grau); text-align: center; }
+  textarea {
+    width: 100%; min-height: 84px; font: inherit; padding: 10px; border-radius: 10px;
+    border: 1px solid var(--linie); background: var(--flaeche); color: var(--text); resize: vertical;
+  }
+  .btn {
+    border: none; border-radius: 10px; padding: 11px 14px; font: inherit; font-weight: 600;
+    background: var(--flaeche); color: var(--text); border: 1px solid var(--linie);
+  }
+  .btn.primaer { background: var(--rot); color: #fff; border-color: var(--rot); }
+  .reihe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .reihe .btn { flex: 1 1 140px; }
+  .baustein { border: 1px solid var(--linie); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: var(--flaeche); }
+  .kopf { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--grau); }
+  .tag { background: var(--rot-hell); color: var(--rot); border-radius: 6px; padding: 1px 7px; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .tag { color: #ff8a8a; } }
+  .baustein .inhalt { margin-top: 4px; white-space: pre-wrap; outline: none; }
+  .baustein .inhalt[contenteditable="true"] { background: var(--weiss); border-radius: 6px; padding: 4px; }
+  .mini { border: none; background: none; color: var(--rot); font: inherit; font-size: 14px; padding: 4px 6px; }
+  .leer { color: var(--grau); font-style: italic; }
+  .hinweis { font-size: 13px; color: var(--grau); margin-top: 18px; }
+  #toast {
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #1c1c1e; color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px;
+    opacity: 0; transition: opacity .25s; pointer-events: none;
+  }
+  #toast.zeigen { opacity: .95; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Einsatz-Diktat</h1>
+  <div class="sub" id="kopfzeile">Test-Version · Daten bleiben auf diesem Gerät</div>
+</header>
+<main>
+  <h2>Abschnitt</h2>
+  <div class="chips" id="abschnitte"></div>
+
+  <div class="mic-wrap">
+    <button id="mic" type="button">Diktieren</button>
+    <div id="status"></div>
+    <div id="live"></div>
+  </div>
+
+  <h2>Oder per Tastatur-Mikrofon</h2>
+  <textarea id="eingabe" placeholder="Ins Feld tippen und das Mikrofon der Tastatur nutzen …"></textarea>
+  <div class="reihe"><button class="btn" id="hinzufuegen" type="button">Baustein hinzufügen</button></div>
+
+  <h2>Bausteine <span id="anzahl"></span></h2>
+  <div id="liste"></div>
+
+  <h2>Übergabe</h2>
+  <div class="reihe">
+    <button class="btn primaer" id="kopieren" type="button">Für Copilot kopieren</button>
+    <button class="btn" id="teilen" type="button">Teilen</button>
+  </div>
+  <div class="reihe">
+    <button class="btn" id="datei" type="button">Als .txt sichern</button>
+    <button class="btn" id="neu" type="button">Neuer Einsatz</button>
+  </div>
+
+  <p class="hinweis">
+    Die Bausteine werden nur im Speicher dieses Browsers abgelegt. Nach dem Einsatz bitte als .txt sichern oder an Copilot übergeben.
+    Werden die Website-Daten gelöscht, sind auch die Bausteine weg.
+  </p>
+</main>
+<div id="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe"];
+  var SPEICHER_KEY = "einsatzDiktat.v1";
+
+  var zustand = { abschnitt: "Allgemein", bausteine: [], start: null };
+  var speicherOk = true;
+
+  function laden() {
+    try {
+      var roh = localStorage.getItem(SPEICHER_KEY);
+      if (roh) {
+        var d = JSON.parse(roh);
+        if (d && Array.isArray(d.bausteine)) zustand = Object.assign(zustand, d);
+      }
+    } catch (e) { speicherOk = false; }
+  }
+  function sichern() {
+    try { localStorage.setItem(SPEICHER_KEY, JSON.stringify(zustand)); }
+    catch (e) { if (speicherOk) { speicherOk = false; toast("Speichern im Browser nicht möglich – bitte als .txt sichern"); } }
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  function zwei(n) { return (n < 10 ? "0" : "") + n; }
+  function uhrzeit(d) { return zwei(d.getHours()) + ":" + zwei(d.getMinutes()); }
+  function datum(d) { return zwei(d.getDate()) + "." + zwei(d.getMonth() + 1) + "." + d.getFullYear(); }
+
+  var toastTimer;
+  function toast(t) {
+    var el = $("toast"); el.textContent = t; el.classList.add("zeigen");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove("zeigen"); }, 2200);
+  }
+
+  /* ---------- Abschnitte ---------- */
+  function zeichneAbschnitte() {
+    var box = $("abschnitte"); box.innerHTML = "";
+    ABSCHNITTE.forEach(function (a) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "chip" + (a === zustand.abschnitt ? " aktiv" : ""); b.textContent = a;
+      b.onclick = function () { zustand.abschnitt = a; sichern(); zeichneAbschnitte(); };
+      box.appendChild(b);
+    });
+  }
+
+  /* ---------- Bausteine ---------- */
+  function hinzufuegen(text) {
+    text = (text || "").trim();
+    if (!text) return;
+    var jetzt = new Date();
+    if (!zustand.start) zustand.start = jetzt.toISOString();
+    zustand.bausteine.push({ id: Date.now() + Math.random(), zeit: jetzt.toISOString(), abschnitt: zustand.abschnitt, text: text });
+    sichern(); zeichneListe(); toast("Baustein gespeichert");
+  }
+
+  function zeichneListe() {
+    var box = $("liste"); box.innerHTML = "";
+    $("anzahl").textContent = zustand.bausteine.length ? "(" + zustand.bausteine.length + ")" : "";
+    $("kopfzeile").textContent = zustand.start
+      ? "Einsatz vom " + datum(new Date(zustand.start)) + ", erster Baustein " + uhrzeit(new Date(zustand.start))
+      : "Test-Version · Daten bleiben auf diesem Gerät";
+    if (!zustand.bausteine.length) {
+      box.innerHTML = '<div class="leer">Noch keine Bausteine.</div>'; return;
+    }
+    zustand.bausteine.forEach(function (b, i) {
+      var el = document.createElement("div"); el.className = "baustein";
+      var kopf = document.createElement("div"); kopf.className = "kopf";
+      var links = document.createElement("span");
+      links.innerHTML = uhrzeit(new Date(b.zeit)) + ' · <span class="tag"></span>';
+      links.querySelector(".tag").textContent = b.abschnitt;
+      var rechts = document.createElement("span");
+      var bearb = document.createElement("button"); bearb.className = "mini"; bearb.type = "button"; bearb.textContent = "Bearbeiten";
+      var loesch = document.createElement("button"); loesch.className = "mini"; loesch.type = "button"; loesch.textContent = "Löschen";
+      rechts.appendChild(bearb); rechts.appendChild(loesch);
+      kopf.appendChild(links); kopf.appendChild(rechts);
+      var inhalt = document.createElement("div"); inhalt.className = "inhalt"; inhalt.textContent = b.text;
+      bearb.onclick = function () {
+        if (inhalt.isContentEditable) {
+          inhalt.contentEditable = "false"; b.text = inhalt.innerText.trim(); sichern(); bearb.textContent = "Bearbeiten"; toast("Geändert");
+        } else {
+          inhalt.contentEditable = "true"; inhalt.focus(); bearb.textContent = "Fertig";
+        }
+      };
+      var loeschBereit = false;
+      loesch.onclick = function () {
+        if (!loeschBereit) { loeschBereit = true; loesch.textContent = "Wirklich?"; setTimeout(function () { loeschBereit = false; loesch.textContent = "Löschen"; }, 3000); return; }
+        zustand.bausteine.splice(i, 1); sichern(); zeichneListe();
+      };
+      el.appendChild(kopf); el.appendChild(inhalt); box.appendChild(el);
+    });
+  }
+
+  function exportText(fuerCopilot) {
+    var zeilen = [];
+    if (fuerCopilot) zeilen.push("Erstelle den Einsatzbericht aus folgenden Diktat-Bausteinen (Uhrzeit = Zeitpunkt des Diktats, Abschnitt = Zuordnung beim Diktieren):", "");
+    zeilen.push("EINSATZ-DIKTAT " + (zustand.start ? datum(new Date(zustand.start)) : datum(new Date())));
+    zustand.bausteine.forEach(function (b) {
+      zeilen.push("[" + uhrzeit(new Date(b.zeit)) + "] [" + b.abschnitt + "] " + b.text);
+    });
+    return zeilen.join("\n");
+  }
+
+  /* ---------- Übergabe ---------- */
+  function kopieren(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (ok, fehler) {
+      var t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+      try { document.execCommand("copy") ? ok() : fehler(); } catch (e) { fehler(e); }
+      document.body.removeChild(t);
+    });
+  }
+
+  $("kopieren").onclick = function () {
+    if (!zustand.bausteine.length) { toast("Keine Bausteine"); return; }
+    kopieren(exportText(true)).then(function () { toast("Kopiert – jetzt im Copilot-Agenten einfügen"); },
+                                    function () { toast("Kopieren nicht möglich"); });
+  };
+
+  $("teilen").onclick = function () {
+    if (!zustand.bausteine.length) { toast("Keine Bausteine"); return; }
+    if (navigator.share) {
+      navigator.share({ title: "Einsatz-Diktat", text: exportText(true) }).catch(function () {});
+    } else { toast("Teilen wird hier nicht unterstützt"); }
+  };
+
+  function dateiname() {
+    var d = zustand.start ? new Date(zustand.start) : new Date();
+    return "Einsatz_" + d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()) + "_" + zwei(d.getHours()) + zwei(d.getMinutes()) + ".txt";
+  }
+
+  $("datei").onclick = function () {
+    if (!zustand.bausteine.length) { toast("Keine Bausteine"); return; }
+    var name = dateiname();
+    var blob = new Blob([exportText(false)], { type: "text/plain" });
+    var file;
+    try { file = new File([blob], name, { type: "text/plain" }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: name }).catch(function () {});
+    } else {
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    }
+  };
+
+  var neuBereit = false;
+  $("neu").onclick = function () {
+    if (!neuBereit) { neuBereit = true; $("neu").textContent = "Alles löschen?"; setTimeout(function () { neuBereit = false; $("neu").textContent = "Neuer Einsatz"; }, 3000); return; }
+    zustand.bausteine = []; zustand.start = null; zustand.abschnitt = "Allgemein";
+    neuBereit = false; $("neu").textContent = "Neuer Einsatz";
+    sichern(); zeichneAbschnitte(); zeichneListe(); toast("Neuer Einsatz begonnen");
+  };
+
+  $("hinzufuegen").onclick = function () {
+    hinzufuegen($("eingabe").value); $("eingabe").value = "";
+  };
+
+  /* ---------- Spracherkennung (Browser) ---------- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var erkennung = null, aktiv = false, gesammelt = "";
+
+  function setStatus(t) { $("status").textContent = t; }
+
+  if (!SR) {
+    $("mic").disabled = true; $("mic").style.opacity = .4;
+    setStatus("Spracherkennung im Browser nicht verfügbar – bitte Tastatur-Mikrofon nutzen.");
+  } else {
+    setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
+  }
+
+  function starteErkennung() {
+    erkennung = new SR();
+    erkennung.lang = "de-DE";
+    erkennung.continuous = true;
+    erkennung.interimResults = true;
+    erkennung.onresult = function (ev) {
+      var zwischen = "";
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var r = ev.results[i];
+        if (r.isFinal) gesammelt += r[0].transcript + " ";
+        else zwischen += r[0].transcript;
+      }
+      $("live").textContent = (gesammelt + zwischen).trim();
+    };
+    erkennung.onerror = function (ev) {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        aktiv = false; setStatus("Kein Zugriff aufs Mikrofon oder Spracherkennung gesperrt."); aktualisiereKnopf();
+      } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
+        setStatus("Fehler: " + ev.error);
+      }
+    };
+    erkennung.onend = function () {
+      // Safari beendet manchmal nach Pausen – solange aktiv, neu starten
+      if (aktiv) { try { erkennung.start(); } catch (e) { stoppe(); } }
+    };
+    erkennung.start();
+  }
+
+  function stoppe() {
+    aktiv = false;
+    if (erkennung) { try { erkennung.stop(); } catch (e) {} }
+    // kurz warten, damit letzte Ergebnisse ankommen
+    setTimeout(function () {
+      var text = $("live").textContent.trim();
+      if (text) hinzufuegen(text);
+      else toast("Nichts erkannt");
+      gesammelt = ""; $("live").textContent = "";
+      setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
+    }, 600);
+    aktualisiereKnopf();
+  }
+
+  function aktualisiereKnopf() {
+    $("mic").classList.toggle("laeuft", aktiv);
+    $("mic").textContent = aktiv ? "Beenden" : "Diktieren";
+  }
+
+  $("mic").onclick = function () {
+    if (!SR) return;
+    if (aktiv) { stoppe(); return; }
+    aktiv = true; gesammelt = ""; $("live").textContent = "";
+    setStatus("Aufnahme läuft – Abschnitt: " + zustand.abschnitt);
+    aktualisiereKnopf();
+    try { starteErkennung(); } catch (e) { aktiv = false; aktualisiereKnopf(); setStatus("Start nicht möglich: " + e.message); }
+  };
+
+  /* ---------- Start ---------- */
+  laden(); zeichneAbschnitte(); zeichneListe();
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+  }
+})();
+</script>
+</body>
+</html>
