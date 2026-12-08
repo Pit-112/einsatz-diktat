@@ -1,6 +1,6 @@
 // Einsatz-Diktat – Offline-Cache. Bei Änderungen VERSION erhöhen.
-const VERSION = "v6";
-const DATEIEN = ["./", "index.html", "manifest.json", "icon-180.png", "icon-512.png"];
+const VERSION = "v7";
+const DATEIEN = ["./", "index.html", "manifest.json", "whisper-worker.js", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(DATEIEN)));
@@ -17,6 +17,9 @@ self.addEventListener("activate", (e) => {
 // Netz zuerst (damit Updates ankommen), sonst Cache
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  // Nur eigene Dateien cachen. Modell- und Bibliotheksdateien (CDN, Hugging Face)
+  // verwaltet die Whisper-Bibliothek selbst im Browser-Cache.
+  if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request)
       .then((r) => {

@@ -80,7 +80,7 @@
 <body>
 <header>
   <h1>Einsatz-Diktat</h1>
-  <div class="sub" id="kopfzeile">Test-Version 6 · Daten bleiben auf diesem Gerät</div>
+  <div class="sub" id="kopfzeile">Test-Version 7 (Whisper) · Daten bleiben auf diesem Gerät</div>
 </header>
 <main>
   <h2>Abschnitt</h2>
@@ -110,13 +110,20 @@
     <button class="btn" id="neu" type="button">Neuer Einsatz</button>
   </div>
 
-  <h2>Fehlerbehebung</h2>
-  <label class="schalter"><input type="checkbox" id="neuladen"> Nach jedem Diktat neu laden (empfohlen auf dem iPhone, sonst funktioniert der Knopf oft nur einmal)</label>
-  <div class="reihe"><button class="btn" id="reset" type="button">Spracherkennung zurücksetzen (Seite neu laden)</button></div>
+  <h2>Spracherkennung</h2>
+  <div class="schalter" style="flex-direction:column;gap:6px">
+    <label for="modell">Whisper-Modell (läuft auf dem Gerät, kein Ton verlässt das iPhone)</label>
+    <select id="modell" class="btn" style="width:100%"></select>
+  </div>
+  <div id="modellstatus" class="hinweis" style="margin-top:8px">Modell noch nicht geladen. Beim ersten Mal wird es einmalig heruntergeladen (WLAN empfohlen).</div>
+  <div class="reihe">
+    <button class="btn" id="modellladen" type="button">Modell jetzt laden</button>
+    <button class="btn" id="reset" type="button">Seite neu laden</button>
+  </div>
 
   <p class="hinweis">
     Die Bausteine werden nur im Speicher dieses Browsers abgelegt. Nach dem Einsatz bitte als .txt sichern oder an Copilot übergeben.
-    Werden die Website-Daten gelöscht, sind auch die Bausteine weg.
+    Werden die Website-Daten gelöscht, sind auch die Bausteine weg. · Version 7 (Whisper)
   </p>
 </main>
 <div id="toast"></div>
@@ -182,7 +189,7 @@
     $("anzahl").textContent = zustand.bausteine.length ? "(" + zustand.bausteine.length + ")" : "";
     $("kopfzeile").textContent = zustand.start
       ? "Einsatz vom " + datum(new Date(zustand.start)) + ", erster Baustein " + uhrzeit(new Date(zustand.start))
-      : "Test-Version 6 · Daten bleiben auf diesem Gerät";
+      : "Test-Version 7 (Whisper) · Daten bleiben auf diesem Gerät";
     if (!zustand.bausteine.length) {
       box.innerHTML = '<div class="leer">Noch keine Bausteine.</div>'; return;
     }
@@ -198,6 +205,7 @@
       rechts.appendChild(bearb); rechts.appendChild(loesch);
       kopf.appendChild(links); kopf.appendChild(rechts);
       var inhalt = document.createElement("div"); inhalt.className = "inhalt"; inhalt.textContent = b.text;
+      if (b.laeuft) inhalt.style.fontStyle = "italic";
       bearb.onclick = function () {
         if (inhalt.isContentEditable) {
           inhalt.contentEditable = "false"; b.text = inhalt.innerText.trim(); sichern(); bearb.textContent = "Bearbeiten"; toast("Geändert");
@@ -219,6 +227,7 @@
     if (fuerCopilot) zeilen.push("Erstelle den Einsatzbericht aus folgenden Diktat-Bausteinen (Uhrzeit = Zeitpunkt des Diktats, Abschnitt = Zuordnung beim Diktieren):", "");
     zeilen.push("EINSATZ-DIKTAT " + (zustand.start ? datum(new Date(zustand.start)) : datum(new Date())));
     zustand.bausteine.forEach(function (b) {
+      if (b.laeuft) return;
       zeilen.push("[" + uhrzeit(new Date(b.zeit)) + "] [" + b.abschnitt + "] " + b.text);
     });
     return zeilen.join("\n");
@@ -281,98 +290,177 @@
     hinzufuegen($("eingabe").value); $("eingabe").value = "";
   };
 
-  /* ---------- Spracherkennung (Browser) ---------- */
-  // iOS-Safari: Erkennungsobjekte nicht wiederverwenden, sondern je Aufnahme neu anlegen
-  // und alte Objekte vollständig abbauen. Sonst liefert ab der 2. Aufnahme oft nichts mehr.
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var erkennung = null, aktiv = false, gesammelt = "", zwischen = "", protokoll = [];
-  var NEULADEN_KEY = "einsatzDiktat.neuladen2";
+  /* ---------- Spracherkennung: Whisper auf dem Gerät ---------- */
+  // Aufnahme per MediaRecorder, Umwandlung in einem Web Worker (whisper-worker.js).
+  var MODELL_KEY = "einsatzDiktat.modell";
+  var MODELLE = {
+    "Xenova/whisper-tiny": "Klein (ca. 40 MB, schnell)",
+    "Xenova/whisper-base": "Mittel (ca. 80 MB, genauer)"
+  };
+  var aktiv = false, rekorder = null, strom = null, teile = [], aufnahmeInfo = null;
+  var worker = null, modellBereit = false, warteschlange = 0, protokoll = [];
 
   function setStatus(t) { $("status").textContent = t; }
+  function setModellStatus(t) { $("modellstatus").textContent = t; }
   function log(e) {
-    protokoll.push(e); if (protokoll.length > 12) protokoll.shift();
+    protokoll.push(e); if (protokoll.length > 10) protokoll.shift();
     $("diag").textContent = "Ablauf: " + protokoll.join(" › ");
   }
+  function modell() {
+    try { var m = localStorage.getItem(MODELL_KEY); if (m && MODELLE[m]) return m; } catch (e) {}
+    return "Xenova/whisper-base";
+  }
 
-  if (!SR) {
+  // Modellauswahl
+  (function () {
+    var sel = $("modell");
+    Object.keys(MODELLE).forEach(function (k) {
+      var o = document.createElement("option"); o.value = k; o.textContent = MODELLE[k]; sel.appendChild(o);
+    });
+    sel.value = modell();
+    sel.onchange = function () {
+      try { localStorage.setItem(MODELL_KEY, sel.value); } catch (e) {}
+      modellBereit = false; setModellStatus("Modell gewechselt – wird beim nächsten Diktat geladen.");
+    };
+  })();
+
+  var dateiFortschritt = {};
+  function holeWorker() {
+    if (worker) return worker;
+    try {
+      worker = new Worker("whisper-worker.js", { type: "module" });
+    } catch (e) {
+      setModellStatus("Worker konnte nicht gestartet werden: " + e.message); return null;
+    }
+    worker.onmessage = function (e) {
+      var d = e.data || {};
+      if (d.typ === "fortschritt") {
+        var p = d.p || {};
+        if (p.status === "progress" && p.file && p.total) {
+          dateiFortschritt[p.file] = { geladen: p.loaded || 0, gesamt: p.total };
+          var g = 0, t = 0;
+          Object.keys(dateiFortschritt).forEach(function (k) { g += dateiFortschritt[k].geladen; t += dateiFortschritt[k].gesamt; });
+          setModellStatus("Modell wird geladen: " + Math.round(g / 1048576) + " von " + Math.round(t / 1048576) + " MB");
+        } else if (p.status === "ready") {
+          setModellStatus("Modell wird vorbereitet …");
+        }
+      } else if (d.typ === "bereit") {
+        modellBereit = true; dateiFortschritt = {};
+        try { localStorage.setItem("einsatzDiktat.modellGeladen", d.modell); } catch (e) {}
+        setModellStatus("Modell bereit: " + MODELLE[d.modell] + " (auf dem Gerät gespeichert)");
+        log("modell bereit");
+      } else if (d.typ === "ergebnis") {
+        warteschlange = Math.max(0, warteschlange - 1);
+        setzeBausteinText(d.id, d.text || "", false);
+        log("text " + (d.dauer / 1000).toFixed(1) + " s");
+        if (!d.text) toast("Nichts erkannt");
+        if (!aktiv) setStatus(warteschlange ? "Wandle um … (" + warteschlange + ")" : "Tippen zum Starten, nochmal tippen zum Beenden.");
+      } else if (d.typ === "fehler") {
+        warteschlange = Math.max(0, warteschlange - 1);
+        log("fehler");
+        if (d.id) setzeBausteinText(d.id, "[Umwandlung fehlgeschlagen: " + d.meldung + "]", false);
+        setModellStatus("Fehler: " + d.meldung);
+        if (!aktiv) setStatus("Fehler bei der Umwandlung – Details unter „Spracherkennung“.");
+      }
+    };
+    worker.onerror = function (e) {
+      setModellStatus("Worker-Fehler: " + (e.message || "unbekannt") + " – evtl. ist cdn.jsdelivr.net oder huggingface.co gesperrt.");
+      log("workerfehler");
+    };
+    return worker;
+  }
+
+  function modellLaden() {
+    var w = holeWorker(); if (!w) return;
+    if (!modellBereit) setModellStatus("Modell wird geladen …");
+    w.postMessage({ typ: "laden", modell: modell() });
+  }
+  $("modellladen").onclick = modellLaden;
+
+  function setzeBausteinText(id, text, laeuft) {
+    for (var i = 0; i < zustand.bausteine.length; i++) {
+      var b = zustand.bausteine[i];
+      if (b.id === id) {
+        if (!text && !laeuft) { zustand.bausteine.splice(i, 1); }
+        else { b.text = text; b.laeuft = !!laeuft; }
+        break;
+      }
+    }
+    sichern(); zeichneListe();
+  }
+
+  // Audio (beliebiges Format) -> 16 kHz Mono Float32Array
+  function zuSechzehnKilohertz(blob) {
+    return blob.arrayBuffer().then(function (buf) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ctx = new AC();
+      return new Promise(function (ok, fehler) {
+        ctx.decodeAudioData(buf, ok, fehler);
+      }).then(function (audio) {
+        try { ctx.close(); } catch (e) {}
+        var laenge = Math.ceil(audio.duration * 16000);
+        var off = new OfflineAudioContext(1, laenge, 16000);
+        var quelle = off.createBufferSource();
+        quelle.buffer = audio; quelle.connect(off.destination); quelle.start();
+        return off.startRendering();
+      }).then(function (gerendert) { return gerendert.getChannelData(0); });
+    });
+  }
+
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
     $("mic").disabled = true; $("mic").style.opacity = .4;
-    setStatus("Spracherkennung im Browser nicht verfügbar – bitte Tastatur-Mikrofon nutzen.");
+    setStatus("Aufnahme im Browser nicht möglich – bitte Tastatur-Mikrofon nutzen.");
   } else {
     setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
   }
 
-  function abbauen(r) {
-    if (!r) return;
-    r.onresult = r.onerror = r.onend = r.onstart = r.onaudiostart = r.onspeechstart = null;
-    try { r.abort(); } catch (e) {}
+  function starteAufnahme() {
+    log("start");
+    holeWorker(); if (!modellBereit) modellLaden();
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
+      .then(function (s) {
+        if (!aktiv) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+        strom = s; teile = [];
+        aufnahmeInfo = { zeit: new Date().toISOString(), abschnitt: zustand.abschnitt };
+        rekorder = new MediaRecorder(s);
+        rekorder.ondataavailable = function (e) { if (e.data && e.data.size) teile.push(e.data); };
+        rekorder.onstop = verarbeiteAufnahme;
+        rekorder.start();
+        log("mikro");
+        setStatus("Aufnahme läuft – Abschnitt: " + zustand.abschnitt);
+      })
+      .catch(function (e) {
+        aktiv = false; aktualisiereKnopf(); log("kein mikro");
+        setStatus("Kein Zugriff aufs Mikrofon: " + (e.name || e.message));
+      });
   }
 
-  function neueErkennung() {
-    abbauen(erkennung);
-    var r = new SR();
-    erkennung = r;
-    r.lang = "de-DE";
-    r.continuous = false; // iOS: kontinuierlicher Modus liefert oft nur beim ersten Mal Text
-    r.interimResults = true;
-    r.onstart = function () { log("start"); };
-    r.onaudiostart = function () { log("mikro"); };
-    r.onspeechstart = function () { log("sprache"); };
-    r.onresult = function (ev) {
-      if (r !== erkennung) return;
-      var z = "", fertig = "";
-      // Alle Ergebnisse dieser Sitzung neu zusammensetzen (vermeidet Doppelungen auf iOS)
-      for (var i = 0; i < ev.results.length; i++) {
-        if (ev.results[i].isFinal) fertig += ev.results[i][0].transcript + " ";
-        else z += ev.results[i][0].transcript;
-      }
-      r._fertig = fertig; zwischen = z;
-      $("live").textContent = (gesammelt + fertig + z).trim();
-    };
-    r.onerror = function (ev) {
-      log("fehler:" + ev.error);
-      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-        aktiv = false; aktualisiereKnopf();
-        setStatus("Kein Zugriff aufs Mikrofon oder Spracherkennung gesperrt.");
-      }
-    };
-    r.onend = function () {
-      log("ende");
-      if (r !== erkennung) return;
-      gesammelt += (r._fertig || "") + (zwischen ? zwischen + " " : "");
-      r._fertig = ""; zwischen = "";
-      if (aktiv) {
-        // Safari beendet nach Pausen von selbst: mit NEUEM Objekt weitermachen
-        setTimeout(function () { if (aktiv) { try { neueErkennung(); } catch (e) { stoppe(); } } }, 250);
-      } else {
-        abschliessen();
-      }
-    };
-    r.start();
-  }
-
-  var abschlussTimer = null;
-  function stoppe() {
+  function stoppeAufnahme() {
     aktiv = false; aktualisiereKnopf();
-    setStatus("Wird abgeschlossen …");
-    if (erkennung) { try { erkennung.stop(); } catch (e) { abschliessen(); } }
-    else abschliessen();
-    // Falls Safari kein "ende" meldet: nach 1,5 s trotzdem abschließen
-    clearTimeout(abschlussTimer);
-    abschlussTimer = setTimeout(abschliessen, 1500);
+    if (rekorder && rekorder.state !== "inactive") { try { rekorder.stop(); } catch (e) {} }
+    if (strom) { strom.getTracks().forEach(function (t) { t.stop(); }); strom = null; }
   }
 
-  function abschliessen() {
-    clearTimeout(abschlussTimer);
-    if (aktiv) return;
-    var text = (gesammelt + (erkennung && erkennung._fertig || "") + zwischen).trim() || $("live").textContent.trim();
-    abbauen(erkennung); erkennung = null;
-    gesammelt = ""; zwischen = ""; $("live").textContent = "";
-    setStatus("Tippen zum Starten, nochmal tippen zum Beenden.");
-    if (text) hinzufuegen(text); else toast("Nichts erkannt");
-    if (neuLadenAn()) {
-      setStatus("Wird für das nächste Diktat vorbereitet …");
-      setTimeout(function () { location.replace(location.pathname); }, text ? 900 : 400);
-    }
+  function verarbeiteAufnahme() {
+    log("ende");
+    var typ = (rekorder && rekorder.mimeType) || "audio/mp4";
+    var blob = new Blob(teile, { type: typ });
+    rekorder = null; teile = [];
+    if (!blob.size) { setStatus("Keine Aufnahme – bitte erneut versuchen."); return; }
+    var info = aufnahmeInfo;
+    var id = Date.now() + Math.random();
+    if (!zustand.start) zustand.start = info.zeit;
+    zustand.bausteine.push({ id: id, zeit: info.zeit, abschnitt: info.abschnitt, text: "… wird umgewandelt", laeuft: true });
+    sichern(); zeichneListe();
+    warteschlange++;
+    setStatus(modellBereit ? "Wandle um …" : "Wandle um, sobald das Modell geladen ist …");
+    zuSechzehnKilohertz(blob).then(function (audio) {
+      log("audio " + (audio.length / 16000).toFixed(1) + " s");
+      holeWorker().postMessage({ typ: "umwandeln", id: id, modell: modell(), audio: audio }, [audio.buffer]);
+    }).catch(function (e) {
+      warteschlange = Math.max(0, warteschlange - 1);
+      setzeBausteinText(id, "[Audio konnte nicht gelesen werden: " + (e && e.message || e) + "]", false);
+    });
   }
 
   function aktualisiereKnopf() {
@@ -381,20 +469,22 @@
   }
 
   $("mic").onclick = function () {
-    if (!SR) return;
-    if (aktiv) { stoppe(); return; }
-    aktiv = true; gesammelt = ""; zwischen = ""; $("live").textContent = ""; protokoll = [];
-    setStatus("Aufnahme läuft – Abschnitt: " + zustand.abschnitt);
-    aktualisiereKnopf();
-    try { neueErkennung(); } catch (e) { aktiv = false; aktualisiereKnopf(); setStatus("Start nicht möglich: " + e.message); log("startfehler"); }
+    if (aktiv) { stoppeAufnahme(); return; }
+    aktiv = true; protokoll = []; aktualisiereKnopf();
+    setStatus("Mikrofon wird geöffnet …");
+    starteAufnahme();
   };
 
-  function neuLadenAn() { try { return localStorage.getItem(NEULADEN_KEY) !== "0"; } catch (e) { return true; } }
-  $("neuladen").checked = neuLadenAn();
-  $("neuladen").onchange = function () {
-    try { localStorage.setItem(NEULADEN_KEY, this.checked ? "1" : "0"); } catch (e) {}
-  };
-  $("reset").onclick = function () { location.reload(); };
+  $("reset").onclick = function () { location.replace(location.pathname); };
+
+  function nachDemLaden() {
+    // Bausteine, deren Umwandlung durch Schließen der Seite abgebrochen wurde, markieren
+    var geaendert = false;
+    zustand.bausteine.forEach(function (b) { if (b.laeuft) { b.laeuft = false; b.text = "[Umwandlung abgebrochen – bitte neu diktieren]"; geaendert = true; } });
+    if (geaendert) { sichern(); zeichneListe(); }
+    // Modell im Hintergrund vorladen, wenn es schon einmal geladen wurde (liegt dann im Cache)
+    try { if (localStorage.getItem("einsatzDiktat.modellGeladen") === modell()) modellLaden(); } catch (e) {}
+  }
 
   /* ---------- Übernahme aus Kurzbefehl (?text=...&abschnitt=...) ---------- */
   function abschnittErkennen(text) {
@@ -435,7 +525,7 @@
   }
 
   /* ---------- Start ---------- */
-  laden(); zeichneAbschnitte(); zeichneListe(); uebernahmeAusUrl();
+  laden(); zeichneAbschnitte(); zeichneListe(); nachDemLaden(); uebernahmeAusUrl();
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
