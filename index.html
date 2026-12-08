@@ -64,6 +64,8 @@
   .mini { border: none; background: none; color: var(--rot); font: inherit; font-size: 14px; padding: 4px 6px; }
   .leer { color: var(--grau); font-style: italic; }
   .hinweis { font-size: 13px; color: var(--grau); margin-top: 18px; }
+  .experiment { margin-top: 20px; border: 1px solid var(--linie); border-radius: 10px; padding: 10px 12px; }
+  .experiment summary { font-size: 14px; color: var(--grau); }
   .diag { margin-top: 6px; font-size: 11px; color: var(--grau); text-align: center; }
   .schalter { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
   .schalter input { width: 22px; height: 22px; flex: none; }
@@ -78,22 +80,25 @@
 <body>
 <header>
   <h1>Einsatz-Diktat</h1>
-  <div class="sub" id="kopfzeile">Test-Version 3 · Daten bleiben auf diesem Gerät</div>
+  <div class="sub" id="kopfzeile">Test-Version 4 · Daten bleiben auf diesem Gerät</div>
 </header>
 <main>
   <h2>Abschnitt</h2>
   <div class="chips" id="abschnitte"></div>
 
-  <div class="mic-wrap">
-    <button id="mic" type="button">Diktieren</button>
-    <div id="status"></div>
-    <div id="live"></div>
-    <div id="diag" class="diag"></div>
-  </div>
+  <h2>Diktat</h2>
+  <textarea id="eingabe" placeholder="Abschnitt antippen → Tastatur öffnet sich → Mikrofon der Tastatur antippen und sprechen"></textarea>
+  <div class="reihe"><button class="btn primaer" id="hinzufuegen" type="button">Baustein speichern</button></div>
 
-  <h2>Oder per Tastatur-Mikrofon</h2>
-  <textarea id="eingabe" placeholder="Ins Feld tippen und das Mikrofon der Tastatur nutzen …"></textarea>
-  <div class="reihe"><button class="btn" id="hinzufuegen" type="button">Baustein hinzufügen</button></div>
+  <details class="experiment">
+    <summary>Experimentell: Diktierknopf (Browser-Spracherkennung)</summary>
+    <div class="mic-wrap">
+      <button id="mic" type="button">Diktieren</button>
+      <div id="status"></div>
+      <div id="live"></div>
+      <div id="diag" class="diag"></div>
+    </div>
+  </details>
 
   <h2>Bausteine <span id="anzahl"></span></h2>
   <div id="liste"></div>
@@ -160,7 +165,7 @@
     ABSCHNITTE.forEach(function (a) {
       var b = document.createElement("button");
       b.type = "button"; b.className = "chip" + (a === zustand.abschnitt ? " aktiv" : ""); b.textContent = a;
-      b.onclick = function () { zustand.abschnitt = a; sichern(); zeichneAbschnitte(); };
+      b.onclick = function () { zustand.abschnitt = a; sichern(); zeichneAbschnitte(); $("eingabe").focus(); };
       box.appendChild(b);
     });
   }
@@ -180,7 +185,7 @@
     $("anzahl").textContent = zustand.bausteine.length ? "(" + zustand.bausteine.length + ")" : "";
     $("kopfzeile").textContent = zustand.start
       ? "Einsatz vom " + datum(new Date(zustand.start)) + ", erster Baustein " + uhrzeit(new Date(zustand.start))
-      : "Test-Version 3 · Daten bleiben auf diesem Gerät";
+      : "Test-Version 4 · Daten bleiben auf diesem Gerät";
     if (!zustand.bausteine.length) {
       box.innerHTML = '<div class="leer">Noch keine Bausteine.</div>'; return;
     }
