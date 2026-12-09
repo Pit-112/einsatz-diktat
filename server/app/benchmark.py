@@ -190,8 +190,9 @@ def main() -> int:
     for modus, erg, cpu, last, q in zeilen:
         c = cpu.werte or [0]
         faktor = erg["umwandeln_s"] / laenge if laenge else 0
+        bvd = " · ".join(s.url.split("//")[-1] + ": " + s.werte() for s in last)
         print(f"| {modus} | {erg['laden_s']:.1f} s | {erg['umwandeln_s']:.1f} s | {faktor:.2f}× Echtzeit | "
-              f"{erg['ram_mb']:.0f} MB | {statistics.mean(c):.0f} % / {max(c):.0f} % | {q} | {" · ".join(s.url.split("//")[-1] + ": " + s.werte() for s in last)} |")
+              f"{erg['ram_mb']:.0f} MB | {statistics.mean(c):.0f} % / {max(c):.0f} % | {q} | {bvd} |")
     for s in ruhe:
         print(f"BVD-App {s.url} ohne Last: {s.werte()}")
     print("Hinweis: CPU-Werte aus Sicht des Containers (lxcfs). Host-Sicht: auf dem Proxmox-Host parallel 'top' oder die Proxmox-Übersicht.")
