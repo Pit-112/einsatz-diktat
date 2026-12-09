@@ -53,7 +53,11 @@ echo "== Python-Umgebung"
 "$BASIS/venv/bin/pip" install -q -r "$SRC/requirements.txt"
 
 echo "== Programme und Dienste"
-for f in "$SRC"/scripts/einsatz-diktat-*; do install -m 755 "$f" /usr/local/bin/; done
+# Auch nach /usr/sbin verlinken: "pct exec" nutzt einen Suchpfad ohne /usr/local/bin.
+for f in "$SRC"/scripts/einsatz-diktat-*; do
+  install -m 755 "$f" /usr/local/bin/
+  ln -sf "/usr/local/bin/$(basename "$f")" /usr/sbin/
+done
 install -m 644 "$SRC"/systemd/*.service "$SRC"/systemd/*.timer /etc/systemd/system/
 chown -R "$NUTZER:$NUTZER" "$BASIS/data" "$BASIS/models"
 chmod 750 "$BASIS/data"
