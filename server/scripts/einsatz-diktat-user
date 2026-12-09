@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# einsatz-diktat-user add|passwd|del <name>  |  einsatz-diktat-user list
+set -euo pipefail
+set -a; . /etc/einsatz-diktat/config.env; set +a
+cd /opt/app-src/server
+# runuser behält die oben geladenen ED_*-Variablen
+exec runuser -u einsatz-diktat -- /opt/einsatz-diktat/venv/bin/python -m app.benutzer_cli "$@"

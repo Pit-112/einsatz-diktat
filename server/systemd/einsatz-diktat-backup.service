@@ -1,0 +1,7 @@
+[Unit]
+Description=Einsatz-Diktat: tägliches Backup von Datenbank und Fachbegriffen
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/einsatz-diktat-backup
+Nice=15

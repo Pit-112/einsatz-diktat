@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# einsatz-diktat-modell <huggingface-id> [--nur-laden]
+# Lädt ein CTranslate2-Whisper-Modell herunter und schaltet darauf um (ohne --nur-laden).
+# Beispiele:
+#   einsatz-diktat-modell jimmymeister/whisper-large-v3-turbo-german-ct2   (Standard, schnell)
+#   einsatz-diktat-modell tnfru/whisper-large-v3-german-ct2                (genauer, 2–3x langsamer)
+set -euo pipefail
+BASIS=/opt/einsatz-diktat
+KONF=/etc/einsatz-diktat/config.env
+MODELL="${1:-}"
+if [[ -z "$MODELL" ]]; then
+  echo "Aufruf: einsatz-diktat-modell <huggingface-id> [--nur-laden]"
+  echo "Aktuell: $(grep '^ED_MODELL=' "$KONF" | cut -d= -f2)"
+  echo "Vorhanden:"; ls -1 "$BASIS/models" | grep -v '^\.' | sed 's/__/\//; s/^/  /'
+  exit 2
+fi
+[[ "$MODELL" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { echo "Ungültige Modell-ID"; exit 2; }
+ZIEL="$BASIS/models/${MODELL//\//__}"
+
+frei_gb=$(df -BG --output=avail "$BASIS/models" | tail -1 | tr -dc 0-9)
+(( frei_gb < 4 )) && { echo "Zu wenig Speicherplatz: ${frei_gb} GB frei, mindestens 4 GB nötig"; exit 1; }
+
+echo "Lade $MODELL nach $ZIEL …"
+mkdir -p "$ZIEL"; chown einsatz-diktat:einsatz-diktat "$ZIEL"
+runuser -u einsatz-diktat -- env HF_HOME="$BASIS/models/.hf" HF_HUB_DISABLE_TELEMETRY=1 \
+  "$BASIS/venv/bin/python" - "$MODELL" "$ZIEL" <<'PY'
+import sys
+from huggingface_hub import snapshot_download
+modell, ziel = sys.argv[1], sys.argv[2]
+snapshot_download(modell, local_dir=ziel, allow_patterns=["*.json", "*.bin", "*.txt"], ignore_patterns=["training_args.bin"])
+PY
+[[ -f "$ZIEL/model.bin" ]] || { echo "model.bin fehlt – ist das ein CTranslate2-Modell (…-ct2)?"; exit 1; }
+echo "Modell geladen: $(du -sh "$ZIEL" | cut -f1)"
+
+if [[ "${2:-}" != "--nur-laden" ]]; then
+  sed -i "s|^ED_MODELL=.*|ED_MODELL=$MODELL|" "$KONF"
+  systemctl restart einsatz-diktat
+  echo "Umgeschaltet auf $MODELL – Dienst neu gestartet. Das erste Diktat lädt das Modell (dauert etwas länger)."
+fi

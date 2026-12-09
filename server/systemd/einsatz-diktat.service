@@ -1,0 +1,31 @@
+[Unit]
+Description=Einsatz-Diktat (Diktier-App mit lokalem deutschem Whisper)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=einsatz-diktat
+Group=einsatz-diktat
+EnvironmentFile=/etc/einsatz-diktat/config.env
+Environment=PYTHONUNBUFFERED=1 HF_HUB_OFFLINE=1
+WorkingDirectory=/opt/app-src/server
+ExecStart=/opt/einsatz-diktat/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 \
+  --proxy-headers --forwarded-allow-ips=${ED_PROXY_IPS} --no-server-header --timeout-keep-alive 30
+# Umwandlung mit niedriger Priorität (nice 10), BVD-App und Host haben Vorrang
+Nice=10
+CPUWeight=50
+Restart=on-failure
+RestartSec=5
+# Härtung
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/opt/einsatz-diktat/data /opt/einsatz-diktat/models
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

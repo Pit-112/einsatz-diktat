@@ -1,0 +1,490 @@
+"""Einsatz-Diktat-Server: API, Anmeldung, Server-Sent Events und statisches Frontend."""
+import asyncio
+import json
+import logging
+import secrets
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import auth, config, db
+from .erkennung import Erkenner, Warteschlange, audio_dauer
+
+log = logging.getLogger("einsatz-diktat")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe"]
+ERLAUBTE_TYPEN = {
+    "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/aac": ".m4a",
+    "audio/webm": ".webm",
+    "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav",
+    "audio/mpeg": ".mp3",
+}
+STATIC = Path(__file__).resolve().parent.parent / "static"
+
+
+# ---------- Ereignisse (Server-Sent Events) ----------
+
+class Ereignisse:
+    def __init__(self) -> None:
+        self.hoerer: set[asyncio.Queue] = set()
+        self.loop: asyncio.AbstractEventLoop | None = None
+
+    def melden(self, ereignis: dict) -> None:
+        """Darf aus jedem Thread aufgerufen werden."""
+        if self.loop is None:
+            return
+        self.loop.call_soon_threadsafe(self._verteilen, ereignis)
+
+    def _verteilen(self, ereignis: dict) -> None:
+        for q in list(self.hoerer):
+            if q.qsize() < 100:
+                q.put_nowait(ereignis)
+
+
+ereignisse = Ereignisse()
+erkenner = Erkenner()
+warteschlange = Warteschlange(erkenner, ereignisse.melden)
+login_begrenzer = auth.Begrenzer(config.einstellungen.login_pro_minute)
+anfrage_begrenzer = auth.Begrenzer(config.einstellungen.anfragen_pro_minute)
+upload_begrenzer = auth.Begrenzer(config.einstellungen.uploads_pro_minute)
+
+
+def begrenzer_neu() -> None:
+    """Für Tests und nach Änderung der Einstellungen."""
+    login_begrenzer.anzahl = config.einstellungen.login_pro_minute
+    anfrage_begrenzer.anzahl = config.einstellungen.anfragen_pro_minute
+    upload_begrenzer.anzahl = config.einstellungen.uploads_pro_minute
+    for b in (login_begrenzer, anfrage_begrenzer, upload_begrenzer):
+        b.zuruecksetzen()
+
+
+# ---------- Aufräumen ----------
+
+def audio_aufraeumen() -> int:
+    e = config.einstellungen
+    grenze_fertig = (datetime.now(timezone.utc) - timedelta(days=e.audio_tage)).isoformat(timespec="seconds")
+    grenze_fehler = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat(timespec="seconds")
+    geloescht = 0
+    with db.verbindung() as con:
+        zeilen = con.execute(
+            "SELECT id, audio_pfad FROM bausteine WHERE audio_pfad IS NOT NULL AND "
+            "((status='fertig' AND fertig_am < ?) OR (status='fehler' AND zeit < ?))",
+            (grenze_fertig, grenze_fehler),
+        ).fetchall()
+        for r in zeilen:
+            Path(r["audio_pfad"]).unlink(missing_ok=True)
+            con.execute("UPDATE bausteine SET audio_pfad=NULL WHERE id=?", (r["id"],))
+            geloescht += 1
+    if geloescht:
+        log.info("%d alte Aufnahmen gelöscht", geloescht)
+    return geloescht
+
+
+async def _aufraeum_schleife() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(audio_aufraeumen)
+        except Exception:  # noqa: BLE001
+            log.exception("Aufräumen fehlgeschlagen")
+        await asyncio.sleep(3600)
+
+
+@asynccontextmanager
+async def lebenszyklus(app: FastAPI):
+    db.einrichten()
+    config.einstellungen.audio_ordner.mkdir(parents=True, exist_ok=True)
+    ereignisse.loop = asyncio.get_running_loop()
+    warteschlange.starten()
+    aufraeumen = asyncio.create_task(_aufraeum_schleife())
+    yield
+    aufraeumen.cancel()
+    warteschlange.stoppen()
+
+
+app = FastAPI(title="Einsatz-Diktat", version=config.VERSION, lifespan=lebenszyklus,
+              docs_url=None, redoc_url=None, openapi_url=None)
+
+
+# ---------- Middleware: Sicherheits-Header, Begrenzung, Upload-Größe ----------
+
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+       "media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
+       "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'")
+
+
+@app.middleware("http")
+async def sicherheit(request: Request, call_next):
+    e = config.einstellungen
+    ip = request.client.host if request.client else "?"
+    pfad = request.url.path
+    if pfad.startswith("/api/"):
+        if not anfrage_begrenzer.erlaubt(ip):
+            return JSONResponse({"detail": "Zu viele Anfragen – bitte kurz warten"}, status_code=429,
+                                headers={"Retry-After": "30"})
+        laenge = request.headers.get("content-length")
+        if laenge and laenge.isdigit() and int(laenge) > e.max_upload_bytes + 64 * 1024:
+            return JSONResponse({"detail": f"Datei zu groß (max. {e.max_upload_mb} MB)"}, status_code=413)
+    antwort: Response = await call_next(request)
+    h = antwort.headers
+    h["X-Content-Type-Options"] = "nosniff"
+    h["Referrer-Policy"] = "no-referrer"
+    h["X-Frame-Options"] = "DENY"
+    h["Permissions-Policy"] = "microphone=(self), camera=(), geolocation=()"
+    h["Content-Security-Policy"] = CSP
+    if e.hsts:
+        h["Strict-Transport-Security"] = "max-age=31536000"
+    if pfad.startswith("/api/"):
+        h["Cache-Control"] = "no-store"
+    elif pfad in ("/", "/index.html", "/sw.js", "/app.js", "/manifest.json"):
+        h["Cache-Control"] = "no-cache"
+    return antwort
+
+
+# ---------- Anmeldung ----------
+
+def angemeldet(request: Request) -> str:
+    name = auth.sitzung_pruefen(request.cookies.get(auth.COOKIE_NAME))
+    if not name:
+        raise HTTPException(status_code=401, detail="Nicht angemeldet")
+    return name
+
+
+class Anmeldung(BaseModel):
+    name: str = Field(max_length=64)
+    passwort: str = Field(max_length=256)
+
+
+@app.post("/api/anmelden")
+def anmelden(daten: Anmeldung, request: Request, response: Response):
+    ip = request.client.host if request.client else "?"
+    if not login_begrenzer.erlaubt(ip):
+        log.warning("LOGIN GESPERRT ip=%s", ip)
+        raise HTTPException(status_code=429, detail="Zu viele Anmeldeversuche – bitte eine Minute warten")
+    if not auth.passwort_pruefen(daten.name.strip(), daten.passwort):
+        log.warning("LOGIN FEHLGESCHLAGEN ip=%s name=%r", ip, daten.name[:64])
+        raise HTTPException(status_code=401, detail="Benutzer oder Passwort falsch")
+    token = auth.sitzung_anlegen(daten.name.strip())
+    response.set_cookie(
+        auth.COOKIE_NAME, token, max_age=config.einstellungen.sitzung_tage * 86400,
+        httponly=True, secure=config.einstellungen.cookie_secure, samesite="strict", path="/",
+    )
+    log.info("Login ok ip=%s name=%s", ip, daten.name.strip())
+    return {"name": daten.name.strip()}
+
+
+@app.post("/api/abmelden")
+def abmelden(request: Request, response: Response):
+    auth.sitzung_beenden(request.cookies.get(auth.COOKIE_NAME))
+    response.delete_cookie(auth.COOKIE_NAME, path="/", secure=config.einstellungen.cookie_secure,
+                           httponly=True, samesite="strict")
+    return {"ok": True}
+
+
+@app.get("/api/ich")
+def ich(name: str = Depends(angemeldet)):
+    return {"name": name}
+
+
+# ---------- Hilfsfunktionen ----------
+
+def _zeit(wert: str | None) -> str:
+    if not wert:
+        return db.jetzt()
+    try:
+        d = datetime.fromisoformat(wert.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Ungültige Zeitangabe")
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return d.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _abschnitt(wert: str | None) -> str:
+    return wert if wert in ABSCHNITTE else "Allgemein"
+
+
+def _baustein_aus(r) -> dict:
+    d = dict(r)
+    d["audio_vorhanden"] = bool(d.pop("audio_pfad", None))
+    return d
+
+
+def _einsatz_holen(con, eid: int) -> dict:
+    r = con.execute("SELECT * FROM einsaetze WHERE id=?", (eid,)).fetchone()
+    if r is None:
+        raise HTTPException(status_code=404, detail="Einsatz nicht gefunden")
+    return dict(r)
+
+
+def _baustein_holen(con, bid: int):
+    r = con.execute("SELECT * FROM bausteine WHERE id=?", (bid,)).fetchone()
+    if r is None:
+        raise HTTPException(status_code=404, detail="Baustein nicht gefunden")
+    return r
+
+
+def _beruehrt(con, eid: int) -> None:
+    con.execute("UPDATE einsaetze SET geaendert=? WHERE id=?", (db.jetzt(), eid))
+
+
+# ---------- Einsätze ----------
+
+class EinsatzNeu(BaseModel):
+    titel: str | None = Field(default=None, max_length=200)
+    start: str | None = None
+    abschnitt: str | None = None
+
+
+class EinsatzAenderung(BaseModel):
+    titel: str | None = Field(default=None, max_length=200)
+    abschnitt: str | None = None
+
+
+@app.get("/api/einsaetze")
+def einsaetze_liste(_: str = Depends(angemeldet)):
+    with db.verbindung() as con:
+        zeilen = con.execute(
+            """SELECT e.*,
+                 (SELECT COUNT(*) FROM bausteine b WHERE b.einsatz_id=e.id) AS anzahl,
+                 (SELECT b.text FROM bausteine b WHERE b.einsatz_id=e.id AND b.status='fertig' AND b.text<>''
+                    ORDER BY b.zeit DESC, b.id DESC LIMIT 1) AS letzter_text
+               FROM einsaetze e ORDER BY e.start DESC, e.id DESC"""
+        ).fetchall()
+    return [dict(z) for z in zeilen]
+
+
+@app.post("/api/einsaetze", status_code=201)
+def einsatz_anlegen(daten: EinsatzNeu, _: str = Depends(angemeldet)):
+    start = _zeit(daten.start)
+    titel = (daten.titel or "").strip()
+    if not titel:
+        lokal = datetime.fromisoformat(start).astimezone()
+        titel = "Einsatz " + lokal.strftime("%d.%m.%Y %H:%M")
+    with db.verbindung() as con:
+        cur = con.execute(
+            "INSERT INTO einsaetze(titel, start, abschnitt, erstellt, geaendert) VALUES (?,?,?,?,?)",
+            (titel, start, _abschnitt(daten.abschnitt), db.jetzt(), db.jetzt()),
+        )
+        e = _einsatz_holen(con, cur.lastrowid)
+    e["bausteine"] = []
+    ereignisse.melden({"typ": "einsatz", "einsatz_id": e["id"]})
+    return e
+
+
+@app.get("/api/einsaetze/{eid}")
+def einsatz_lesen(eid: int, _: str = Depends(angemeldet)):
+    with db.verbindung() as con:
+        e = _einsatz_holen(con, eid)
+        e["bausteine"] = [_baustein_aus(r) for r in con.execute(
+            "SELECT * FROM bausteine WHERE einsatz_id=? ORDER BY zeit, id", (eid,))]
+    return e
+
+
+@app.patch("/api/einsaetze/{eid}")
+def einsatz_aendern(eid: int, daten: EinsatzAenderung, _: str = Depends(angemeldet)):
+    with db.verbindung() as con:
+        _einsatz_holen(con, eid)
+        if daten.titel is not None:
+            t = daten.titel.strip()
+            if not t:
+                raise HTTPException(status_code=422, detail="Titel darf nicht leer sein")
+            con.execute("UPDATE einsaetze SET titel=? WHERE id=?", (t, eid))
+        if daten.abschnitt is not None:
+            con.execute("UPDATE einsaetze SET abschnitt=? WHERE id=?", (_abschnitt(daten.abschnitt), eid))
+        _beruehrt(con, eid)
+        e = _einsatz_holen(con, eid)
+    ereignisse.melden({"typ": "einsatz", "einsatz_id": eid})
+    return e
+
+
+@app.delete("/api/einsaetze/{eid}")
+def einsatz_loeschen(eid: int, _: str = Depends(angemeldet)):
+    with db.verbindung() as con:
+        _einsatz_holen(con, eid)
+        for r in con.execute("SELECT audio_pfad FROM bausteine WHERE einsatz_id=? AND audio_pfad IS NOT NULL", (eid,)):
+            Path(r["audio_pfad"]).unlink(missing_ok=True)
+        con.execute("DELETE FROM einsaetze WHERE id=?", (eid,))
+    ereignisse.melden({"typ": "einsatz_geloescht", "einsatz_id": eid})
+    return {"ok": True}
+
+
+# ---------- Bausteine ----------
+
+@app.post("/api/einsaetze/{eid}/bausteine", status_code=201)
+async def baustein_audio(
+    eid: int,
+    request: Request,
+    audio: UploadFile = File(...),
+    abschnitt: str = Form("Allgemein"),
+    zeit: str | None = Form(None),
+    _: str = Depends(angemeldet),
+):
+    e = config.einstellungen
+    ip = request.client.host if request.client else "?"
+    if not upload_begrenzer.erlaubt(ip):
+        raise HTTPException(status_code=429, detail="Zu viele Uploads – bitte kurz warten")
+    typ = (audio.content_type or "").split(";")[0].strip().lower()
+    if typ not in ERLAUBTE_TYPEN:
+        raise HTTPException(status_code=415, detail=f"Audioformat nicht erlaubt: {typ or 'unbekannt'}")
+    zeit_iso = _zeit(zeit)
+    with db.verbindung() as con:
+        _einsatz_holen(con, eid)
+
+    e.audio_ordner.mkdir(parents=True, exist_ok=True)
+    ziel = e.audio_ordner / f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{secrets.token_hex(6)}{ERLAUBTE_TYPEN[typ]}"
+    groesse = 0
+    try:
+        with ziel.open("wb") as f:
+            while True:
+                stueck = await audio.read(1024 * 1024)
+                if not stueck:
+                    break
+                groesse += len(stueck)
+                if groesse > e.max_upload_bytes:
+                    raise HTTPException(status_code=413, detail=f"Datei zu groß (max. {e.max_upload_mb} MB)")
+                f.write(stueck)
+        if groesse == 0:
+            raise HTTPException(status_code=422, detail="Leere Aufnahme")
+    except HTTPException:
+        ziel.unlink(missing_ok=True)
+        raise
+
+    dauer = await asyncio.to_thread(audio_dauer, ziel)
+    with db.verbindung() as con:
+        cur = con.execute(
+            "INSERT INTO bausteine(einsatz_id, zeit, abschnitt, text, status, audio_pfad, dauer_s) "
+            "VALUES (?,?,?,?, 'wartet', ?, ?)",
+            (eid, zeit_iso, _abschnitt(abschnitt), "", str(ziel), round(dauer, 1) if dauer else None),
+        )
+        bid = cur.lastrowid
+        _beruehrt(con, eid)
+        b = _baustein_aus(_baustein_holen(con, bid))
+    warteschlange.einreihen(bid)
+    ereignisse.melden({"typ": "baustein", "id": bid, "einsatz_id": eid})
+    return b
+
+
+class TextBaustein(BaseModel):
+    einsatz_id: int
+    text: str = Field(min_length=1, max_length=20000)
+    abschnitt: str | None = None
+    zeit: str | None = None
+
+
+class BausteinAenderung(BaseModel):
+    text: str | None = Field(default=None, max_length=20000)
+    abschnitt: str | None = None
+
+
+@app.post("/api/bausteine", status_code=201)
+def baustein_text(daten: TextBaustein, _: str = Depends(angemeldet)):
+    with db.verbindung() as con:
+        _einsatz_holen(con, daten.einsatz_id)
+        cur = con.execute(
+            "INSERT INTO bausteine(einsatz_id, zeit, abschnitt, text, status, fertig_am) VALUES (?,?,?,?, 'fertig', ?)",
+            (daten.einsatz_id, _zeit(daten.zeit), _abschnitt(daten.abschnitt), daten.text.strip(), db.jetzt()),
+        )
+        _beruehrt(con, daten.einsatz_id)
+        b = _baustein_aus(_baustein_holen(con, cur.lastrowid))
+    ereignisse.melden({"typ": "baustein", "id": b["id"], "einsatz_id": daten.einsatz_id})
+    return b
+
+
+@app.patch("/api/bausteine/{bid}")
+def baustein_aendern(bid: int, daten: BausteinAenderung, _: str = Depends(angemeldet)):
+    with db.verbindung() as con:
+        r = _baustein_holen(con, bid)
+        if daten.text is not None:
+            if r["status"] in ("wartet", "laeuft", "hochgeladen"):
+                raise HTTPException(status_code=409, detail="Baustein wird gerade umgewandelt")
+            t = daten.text.strip()
+            if not t:
+                raise HTTPException(status_code=422, detail="Text darf nicht leer sein – Baustein stattdessen löschen")
+            con.execute("UPDATE bausteine SET text=?, status='fertig', fehlertext=NULL, "
+                        "fertig_am=COALESCE(fertig_am, ?) WHERE id=?", (t, db.jetzt(), bid))
+        if daten.abschnitt is not None:
+            con.execute("UPDATE bausteine SET abschnitt=? WHERE id=?", (_abschnitt(daten.abschnitt), bid))
+        _beruehrt(con, r["einsatz_id"])
+        b = _baustein_aus(_baustein_holen(con, bid))
+    ereignisse.melden({"typ": "baustein", "id": bid, "einsatz_id": b["einsatz_id"]})
+    return b
+
+
+@app.delete("/api/bausteine/{bid}")
+def baustein_loeschen(bid: int, _: str = Depends(angemeldet)):
+    with db.verbindung() as con:
+        r = _baustein_holen(con, bid)
+        if r["audio_pfad"]:
+            Path(r["audio_pfad"]).unlink(missing_ok=True)
+        con.execute("DELETE FROM bausteine WHERE id=?", (bid,))
+        _beruehrt(con, r["einsatz_id"])
+    ereignisse.melden({"typ": "baustein_geloescht", "id": bid, "einsatz_id": r["einsatz_id"]})
+    return {"ok": True}
+
+
+@app.post("/api/bausteine/{bid}/neu-umwandeln")
+def baustein_neu(bid: int, _: str = Depends(angemeldet)):
+    with db.verbindung() as con:
+        r = _baustein_holen(con, bid)
+        if r["status"] in ("wartet", "laeuft", "hochgeladen"):
+            raise HTTPException(status_code=409, detail="Baustein ist schon in der Warteschlange")
+        if not r["audio_pfad"] or not Path(r["audio_pfad"]).exists():
+            raise HTTPException(status_code=410, detail="Aufnahme nicht mehr vorhanden – bitte neu diktieren")
+        con.execute("UPDATE bausteine SET status='wartet', fehlertext=NULL WHERE id=?", (bid,))
+        b = _baustein_aus(_baustein_holen(con, bid))
+    warteschlange.einreihen(bid)
+    ereignisse.melden({"typ": "baustein", "id": bid, "einsatz_id": b["einsatz_id"]})
+    return b
+
+
+# ---------- Status und Ereignisse ----------
+
+@app.get("/api/status")
+def status(_: str = Depends(angemeldet)):
+    e = config.einstellungen
+    return {
+        "version": config.VERSION,
+        "modell": erkenner.modell_name,
+        "modell_geladen": erkenner.geladen,
+        "warteschlange": warteschlange.laenge(),
+        "cpu_threads": e.cpu_threads,
+        "prompt_modus": e.prompt_modus,
+    }
+
+
+@app.get("/api/ereignisse")
+async def ereignis_strom(request: Request, _: str = Depends(angemeldet)):
+    q: asyncio.Queue = asyncio.Queue()
+    ereignisse.hoerer.add(q)
+
+    async def strom():
+        try:
+            yield "retry: 3000\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    ev = await asyncio.wait_for(q.get(), timeout=15)
+                    yield f"data: {json.dumps(ev)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+        finally:
+            ereignisse.hoerer.discard(q)
+
+    return StreamingResponse(strom(), media_type="text/event-stream",
+                             headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
+
+
+@app.api_route("/api/{rest:path}", methods=["GET", "POST", "PATCH", "DELETE", "PUT"])
+def unbekannt(rest: str):
+    raise HTTPException(status_code=404, detail="Unbekannter Endpunkt")
+
+
+# Frontend (muss zuletzt eingehängt werden)
+app.mount("/", StaticFiles(directory=str(STATIC), html=True), name="static")

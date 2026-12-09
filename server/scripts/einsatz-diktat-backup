@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Sichert Datenbank, Fachbegriffe und Konfiguration nach /opt/backups (14 Tage aufbewahrt).
+set -euo pipefail
+BASIS=/opt/einsatz-diktat
+ZIEL=/opt/backups
+STEMPEL=$(date +%Y%m%d-%H%M%S)
+mkdir -p "$ZIEL"; chmod 700 "$ZIEL"
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+# Konsistente Kopie auch bei laufendem Dienst
+sqlite3 "$BASIS/data/einsatz.db" ".backup '$TMP/einsatz.db'"
+cp "$BASIS/data/fachbegriffe.txt" "$TMP/" 2>/dev/null || true
+cp /etc/einsatz-diktat/config.env "$TMP/" 2>/dev/null || true
+tar -czf "$ZIEL/einsatz-diktat-$STEMPEL.tar.gz" -C "$TMP" .
+chmod 600 "$ZIEL/einsatz-diktat-$STEMPEL.tar.gz"
+find "$ZIEL" -name 'einsatz-diktat-*.tar.gz' -mtime +14 -delete
+echo "Backup: $ZIEL/einsatz-diktat-$STEMPEL.tar.gz"

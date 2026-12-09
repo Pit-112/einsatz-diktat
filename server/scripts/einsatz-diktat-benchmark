@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# einsatz-diktat-benchmark [--audio datei] [--vergleich] [--modell id]
+# Wandelt 60 s Test-Audio um und misst Dauer, RAM, CPU und die Antwortzeit der BVD-App.
+set -euo pipefail
+set -a; . /etc/einsatz-diktat/config.env; set +a
+cd /opt/app-src/server
+exec runuser -u einsatz-diktat -- env HOME=/opt/einsatz-diktat TMPDIR=/opt/einsatz-diktat/data \
+  /opt/einsatz-diktat/venv/bin/python -m app.benchmark "$@"

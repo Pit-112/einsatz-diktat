@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Einsatz-Diktat">
+<meta name="theme-color" content="#b01e1e">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+<title>Einsatz-Diktat</title>
+</head>
+<body>
+
+<!-- ===================== ANSICHT: ANMELDUNG ===================== -->
+<section id="ansicht-login" class="versteckt">
+  <header>
+    <div class="titel">
+      <h1>Einsatz-Diktat</h1>
+      <div class="sub">Anmeldung</div>
+    </div>
+  </header>
+  <main>
+    <form id="loginForm" autocomplete="on">
+      <label for="loginName">Benutzer</label>
+      <input id="loginName" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" required>
+      <label for="loginPasswort">Passwort</label>
+      <input id="loginPasswort" name="password" type="password" autocomplete="current-password" required>
+      <button class="btn primaer gross" type="submit" id="loginKnopf">Anmelden</button>
+      <div id="loginFehler" class="fehler"></div>
+    </form>
+  </main>
+</section>
+
+<!-- ===================== ANSICHT: EINSATZLISTE ===================== -->
+<section id="ansicht-liste" class="versteckt">
+  <header>
+    <div class="titel">
+      <h1>Einsätze</h1>
+      <div class="sub" id="listeSub">Einsatz-Diktat · Daten auf dem Server</div>
+    </div>
+  </header>
+  <main>
+    <button class="btn primaer gross" id="neuerEinsatz" type="button">+ Neuer Einsatz</button>
+    <div id="ausstehendHinweis" class="warnung versteckt"></div>
+    <h2>Alle Einsätze <span id="einsatzAnzahl"></span></h2>
+    <div id="einsatzListe"></div>
+
+    <h2>Spracherkennung</h2>
+    <div id="serverstatus" class="hinweis" style="margin-top:0">Verbinde mit dem Server …</div>
+    <div class="reihe">
+      <button class="btn" id="reset" type="button">Seite neu laden</button>
+      <button class="btn" id="abmelden" type="button">Abmelden</button>
+    </div>
+    <p class="hinweis">
+      Die Aufnahme wird an den eigenen Server geschickt und dort mit einem deutschen Whisper-Modell umgewandelt.
+      Einsätze liegen auf dem Server und sind auf iPhone und PC gleich. Ist der Server nicht erreichbar,
+      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S1</span>
+    </p>
+  </main>
+</section>
+
+<!-- ===================== ANSICHT: EINSATZ ===================== -->
+<section id="ansicht-einsatz" class="versteckt">
+  <header>
+    <button class="kopfknopf" id="zurueck" type="button">‹ Einsätze</button>
+    <div class="titel">
+      <h1 id="einsatzTitel">Einsatz</h1>
+      <div class="sub" id="einsatzSub"></div>
+    </div>
+  </header>
+  <main>
+    <h2 style="margin-top:6px">Abschnitt</h2>
+    <div class="chips" id="abschnitte"></div>
+
+    <div class="mic-wrap">
+      <button id="mic" type="button">Diktieren</button>
+      <div id="status"></div>
+      <div id="live"></div>
+    </div>
+
+    <details class="tastatur">
+      <summary>Per Tastatur-Mikrofon eingeben</summary>
+      <textarea id="eingabe" placeholder="Ins Feld tippen und das Mikrofon der Tastatur nutzen …"></textarea>
+      <div class="reihe"><button class="btn" id="hinzufuegen" type="button">Baustein speichern</button></div>
+    </details>
+
+    <h2>Verlauf <span id="anzahl"></span> · neueste oben</h2>
+    <div id="verlauf"></div>
+
+    <h2>Übergabe</h2>
+    <div class="reihe">
+      <button class="btn primaer" id="kopieren" type="button">Für Copilot kopieren</button>
+      <button class="btn" id="teilen" type="button">Teilen</button>
+    </div>
+    <div class="reihe">
+      <button class="btn" id="datei" type="button">Als .txt sichern</button>
+      <button class="btn" id="umbenennen" type="button">Umbenennen</button>
+    </div>
+    <div class="reihe">
+      <button class="btn" id="einsatzLoeschen" type="button">Einsatz löschen</button>
+    </div>
+  </main>
+</section>
+
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

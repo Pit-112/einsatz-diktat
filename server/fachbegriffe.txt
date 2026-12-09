@@ -1,0 +1,23 @@
+# Fachbegriffe für die Spracherkennung – eine Zeile je Begriff.
+# Zeilen mit # werden ignoriert. Nach Änderungen ist kein Neustart nötig.
+# Hinweis: Das Repo ist öffentlich. Interne Begriffe nur in der Datei auf dem Server pflegen
+# (/opt/einsatz-diktat/data/fachbegriffe.txt), nicht hier.
+Werkfeuerwehr
+Rohrbrücke
+Salpetersäure
+Staffel
+Atemschutz
+Chemikalienschutzanzug
+Gasmessung
+Explosionsgrenze
+Leitstelle
+Einsatzleiter
+Gefahrstoff
+Wasserwerfer
+Riegelstellung
+Alpha
+Bravo
+Charlie
+Delta
+Echo
+Foxtrott
