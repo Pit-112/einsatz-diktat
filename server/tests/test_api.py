@@ -38,7 +38,7 @@ def test_login_cookie_eigenschaften(client):
     assert "httponly" in cookie
     assert "samesite=strict" in cookie
     assert "max-age=2592000" in cookie
-    assert client.get("/api/ich").json() == {"name": "test"}
+    assert client.get("/api/ich").json()["name"] == "test"
 
 
 def test_cookie_secure_in_produktion(client, monkeypatch):

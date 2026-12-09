@@ -71,9 +71,25 @@ def verbindung():
         con.close()
 
 
+# Spalten, die nach Version 1.0.0 dazugekommen sind (bestehende Datenbanken werden ergänzt)
+NACHTRAEGE = {
+    "benutzer": {
+        "admin": "INTEGER NOT NULL DEFAULT 0",
+        "muss_aendern": "INTEGER NOT NULL DEFAULT 0",
+        # Nur solange der Benutzer sein Start-Passwort noch nicht geändert hat, damit der Admin es weitergeben kann
+        "start_passwort": "TEXT",
+    },
+}
+
+
 def einrichten() -> None:
     with verbindung() as con:
         con.executescript(SCHEMA)
+        for tabelle, spalten in NACHTRAEGE.items():
+            vorhanden = {r["name"] for r in con.execute(f"PRAGMA table_info({tabelle})")}
+            for spalte, typ in spalten.items():
+                if spalte not in vorhanden:
+                    con.execute(f"ALTER TABLE {tabelle} ADD COLUMN {spalte} {typ}")
 
 
 def zeile(r: sqlite3.Row | None) -> dict | None:

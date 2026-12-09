@@ -24,7 +24,7 @@
     </div>
   </header>
   <main>
-    <form id="loginForm" autocomplete="on">
+    <form id="loginForm" class="formular" autocomplete="on">
       <label for="loginName">Benutzer</label>
       <input id="loginName" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" required>
       <label for="loginPasswort">Passwort</label>
@@ -52,14 +52,81 @@
     <h2>Spracherkennung</h2>
     <div id="serverstatus" class="hinweis" style="margin-top:0">Verbinde mit dem Server …</div>
     <div class="reihe">
+      <button class="btn" id="einstellungenKnopf" type="button">Einstellungen</button>
       <button class="btn" id="reset" type="button">Seite neu laden</button>
       <button class="btn" id="abmelden" type="button">Abmelden</button>
     </div>
     <p class="hinweis">
       Die Aufnahme wird an den eigenen Server geschickt und dort mit einem deutschen Whisper-Modell umgewandelt.
       Einsätze liegen auf dem Server und sind auf iPhone und PC gleich. Ist der Server nicht erreichbar,
-      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S1</span>
+      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S2</span>
     </p>
+  </main>
+</section>
+
+<!-- ===================== ANSICHT: PASSWORT ÄNDERN ===================== -->
+<section id="ansicht-passwort" class="versteckt">
+  <header>
+    <button class="kopfknopf" id="passwortZurueck" type="button">‹ Zurück</button>
+    <div class="titel">
+      <h1>Passwort ändern</h1>
+      <div class="sub" id="passwortSub"></div>
+    </div>
+  </header>
+  <main>
+    <div id="passwortPflicht" class="warnung versteckt">
+      Du bist mit einem Start-Passwort angemeldet. Bitte lege jetzt dein eigenes Passwort fest.
+    </div>
+    <form id="passwortForm" class="formular" autocomplete="on">
+      <input id="passwortName" name="username" autocomplete="username" class="versteckt" readonly>
+      <label for="passwortAlt">Bisheriges Passwort (bzw. Start-Passwort)</label>
+      <input id="passwortAlt" type="password" autocomplete="current-password" required>
+      <label for="passwortNeu">Neues Passwort (mind. 10 Zeichen)</label>
+      <input id="passwortNeu" type="password" autocomplete="new-password" minlength="10" required>
+      <label for="passwortNeu2">Neues Passwort wiederholen</label>
+      <input id="passwortNeu2" type="password" autocomplete="new-password" minlength="10" required>
+      <button class="btn primaer gross" type="submit" id="passwortKnopf">Passwort speichern</button>
+      <div id="passwortFehler" class="fehler"></div>
+    </form>
+    <div class="reihe" id="passwortAbmeldenReihe">
+      <button class="btn" id="passwortAbmelden" type="button">Abmelden</button>
+    </div>
+  </main>
+</section>
+
+<!-- ===================== ANSICHT: EINSTELLUNGEN ===================== -->
+<section id="ansicht-einstellungen" class="versteckt">
+  <header>
+    <button class="kopfknopf" id="einstellungenZurueck" type="button">‹ Einsätze</button>
+    <div class="titel">
+      <h1>Einstellungen</h1>
+      <div class="sub" id="einstellungenSub"></div>
+    </div>
+  </header>
+  <main>
+    <h2>Mein Konto</h2>
+    <div class="reihe">
+      <button class="btn" id="eigenesPasswort" type="button">Passwort ändern</button>
+    </div>
+
+    <div id="adminBereich" class="versteckt">
+      <h2>Neuer Benutzer</h2>
+      <form id="benutzerForm" class="formular">
+        <label for="benutzerName">Benutzername</label>
+        <input id="benutzerName" autocomplete="off" autocapitalize="none" autocorrect="off" maxlength="64" required>
+        <label class="haken"><input id="benutzerAdmin" type="checkbox"> Administrator (darf Benutzer verwalten)</label>
+        <button class="btn primaer gross" type="submit" id="benutzerKnopf">Benutzer anlegen</button>
+        <div id="benutzerFehler" class="fehler"></div>
+      </form>
+      <div id="startPasswortBox" class="startpasswort versteckt"></div>
+
+      <h2>Benutzer <span id="benutzerAnzahl"></span></h2>
+      <div id="benutzerListe"></div>
+      <p class="hinweis">
+        Das Start-Passwort ist nur sichtbar, bis der Benutzer es bei der ersten Anmeldung ändert.
+        Danach kennt es niemand mehr – bei Bedarf mit „Neues Start-Passwort“ zurücksetzen.
+      </p>
+    </div>
   </main>
 </section>
 

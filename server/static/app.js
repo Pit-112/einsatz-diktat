@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "S1";
+  var VERSION = "S2";
   var ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe"];
   var ZULETZT_KEY = "einsatzDiktat.server.zuletzt";
 
@@ -10,6 +10,7 @@
   var offen = null;        // geöffneter Einsatz inkl. bausteine
   var ausstehend = [];     // noch nicht hochgeladene Aufnahmen/Texte (IndexedDB)
   var angemeldet = false;
+  var ich = null;          // { name, admin, muss_aendern }
 
   var $ = function (id) { return document.getElementById(id); };
   function zwei(n) { return (n < 10 ? "0" : "") + n; }
@@ -34,20 +35,21 @@
     return fetch(pfad, opt).then(function (r) {
       if (r.status === 401 && pfad !== "/api/anmelden") { zeigeLogin(); }
       return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 403 && j && /Start-Passwort/.test(j.detail || "")) zeigePasswort(true);
         if (!r.ok) throw new ApiFehler(r.status, (j && j.detail) || ("Fehler " + r.status));
         return j;
       });
     }, function () { throw new ApiFehler(0, "Server nicht erreichbar"); });
   }
-  function istNetzfehler(err) { return !err || err.status === 0 || err.status >= 500 || err.status === 429 || err.status === 401; }
+  function istNetzfehler(err) { return !err || err.status === 0 || err.status >= 500 || err.status === 429 || err.status === 401 || err.status === 403; }
 
   /* ---------- Ansichten ---------- */
   function zeige(name) {
-    ["login", "liste", "einsatz"].forEach(function (n) { $("ansicht-" + n).classList.toggle("versteckt", n !== name); });
+    ["login", "passwort", "einstellungen", "liste", "einsatz"].forEach(function (n) { $("ansicht-" + n).classList.toggle("versteckt", n !== name); });
     window.scrollTo(0, 0);
   }
   function zeigeLogin() {
-    angemeldet = false; stoppeEreignisse();
+    angemeldet = false; ich = null; stoppeEreignisse();
     zeige("login"); $("loginPasswort").value = "";
   }
   function zeigeListe() {
@@ -72,20 +74,146 @@
     ev.preventDefault();
     $("loginFehler").textContent = ""; $("loginKnopf").disabled = true;
     api("POST", "/api/anmelden", { name: $("loginName").value.trim(), passwort: $("loginPasswort").value })
-      .then(function () { $("loginPasswort").value = ""; nachAnmeldung(); },
+      .then(function (j) { $("loginPasswort").value = ""; angemeldetAls(j); },
             function (err) { $("loginFehler").textContent = err.message; })
       .then(function () { $("loginKnopf").disabled = false; });
   };
   $("abmelden").onclick = function () {
     api("POST", "/api/abmelden").catch(function () {}).then(zeigeLogin);
   };
+  function angemeldetAls(j) {
+    ich = j;
+    if (j && j.muss_aendern) zeigePasswort(true);
+    else nachAnmeldung();
+  }
   function nachAnmeldung() {
+    if (angemeldet) { zeigeListe(); return; }
     angemeldet = true;
     starteEreignisse();
     zeigeListe();
     uebernahmeAusUrl();
     ausstehendeSenden();
   }
+
+  /* ---------- Passwort ändern ---------- */
+  var passwortPflicht = false;
+  function zeigePasswort(pflicht) {
+    passwortPflicht = !!pflicht;
+    if (pflicht) { angemeldet = false; stoppeEreignisse(); }
+    zeige("passwort");
+    $("passwortPflicht").classList.toggle("versteckt", !pflicht);
+    $("passwortZurueck").classList.toggle("versteckt", !!pflicht);
+    $("passwortAbmeldenReihe").classList.toggle("versteckt", !pflicht);
+    $("passwortSub").textContent = ich ? ich.name : "";
+    $("passwortName").value = ich ? ich.name : "";
+    ["passwortAlt", "passwortNeu", "passwortNeu2"].forEach(function (id) { $(id).value = ""; });
+    $("passwortFehler").textContent = "";
+  }
+  $("passwortForm").onsubmit = function (ev) {
+    ev.preventDefault();
+    var neu = $("passwortNeu").value;
+    if (neu !== $("passwortNeu2").value) { $("passwortFehler").textContent = "Die neuen Passwörter stimmen nicht überein."; return; }
+    if (neu.length < 10) { $("passwortFehler").textContent = "Mindestens 10 Zeichen."; return; }
+    $("passwortFehler").textContent = ""; $("passwortKnopf").disabled = true;
+    api("POST", "/api/passwort", { alt: $("passwortAlt").value, neu: neu })
+      .then(function (j) {
+        ich = j; toast("Passwort geändert");
+        if (passwortPflicht) { passwortPflicht = false; nachAnmeldung(); } else zeigeEinstellungen();
+      }, function (err) { $("passwortFehler").textContent = err.message; })
+      .then(function () { $("passwortKnopf").disabled = false; });
+  };
+  $("passwortZurueck").onclick = function () { zeigeEinstellungen(); };
+  $("passwortAbmelden").onclick = function () { api("POST", "/api/abmelden").catch(function () {}).then(zeigeLogin); };
+
+  /* ---------- Einstellungen und Benutzerverwaltung ---------- */
+  function zeigeEinstellungen() {
+    zeige("einstellungen");
+    $("einstellungenSub").textContent = ich ? ("Angemeldet als " + ich.name + (ich.admin ? " · Administrator" : "")) : "";
+    $("adminBereich").classList.toggle("versteckt", !(ich && ich.admin));
+    $("startPasswortBox").classList.add("versteckt");
+    $("benutzerFehler").textContent = "";
+    if (ich && ich.admin) ladeBenutzer();
+  }
+  $("einstellungenKnopf").onclick = zeigeEinstellungen;
+  $("einstellungenZurueck").onclick = function () { zeigeListe(); };
+  $("eigenesPasswort").onclick = function () { zeigePasswort(false); };
+
+  function ladeBenutzer() {
+    return api("GET", "/api/admin/benutzer").then(zeichneBenutzer, function (err) { toast(err.message); });
+  }
+  function zeitText(iso) { if (!iso) return "noch nie"; var d = new Date(iso); return datum(d) + " " + uhrzeit(d); }
+  function zeichneBenutzer(l) {
+    var box = $("benutzerListe"); box.innerHTML = "";
+    $("benutzerAnzahl").textContent = "(" + l.length + ")";
+    l.forEach(function (b) {
+      var k = document.createElement("div"); k.className = "benutzer";
+      var n = document.createElement("div"); n.className = "b-name"; n.textContent = b.name;
+      if (b.admin) { var t = document.createElement("span"); t.className = "tag"; t.textContent = "Admin"; n.appendChild(t); }
+      if (ich && b.name === ich.name) { var d = document.createElement("span"); d.className = "zustand"; d.textContent = "du"; n.appendChild(d); }
+      k.appendChild(n);
+      var m = document.createElement("div"); m.className = "b-meta";
+      m.textContent = b.muss_aendern ? "Hat sich noch nicht mit eigenem Passwort angemeldet"
+                                     : "Letzte Anmeldung: " + zeitText(b.letzte_anmeldung);
+      k.appendChild(m);
+      if (b.start_passwort) {
+        var s = document.createElement("div"); s.className = "b-meta"; s.textContent = "Start-Passwort:"; k.appendChild(s);
+        var pw = document.createElement("div"); pw.className = "pw"; pw.textContent = b.start_passwort; k.appendChild(pw);
+      }
+      var kn = document.createElement("div"); kn.className = "b-knoepfe";
+      if (!(ich && b.name === ich.name)) {
+        kn.appendChild(sicherKnopf("Neues Start-Passwort", function () {
+          api("POST", "/api/admin/benutzer/" + encodeURIComponent(b.name) + "/zuruecksetzen")
+            .then(function (j) { zeigeStartPasswort(j.name, j.start_passwort); ladeBenutzer(); }, function (err) { toast(err.message); });
+        }));
+        kn.appendChild(sicherKnopf(b.admin ? "Admin-Recht entziehen" : "Zum Admin machen", function () {
+          api("PATCH", "/api/admin/benutzer/" + encodeURIComponent(b.name), { admin: !b.admin })
+            .then(ladeBenutzer, function (err) { toast(err.message); });
+        }));
+        kn.appendChild(sicherKnopf("Löschen", function () {
+          api("DELETE", "/api/admin/benutzer/" + encodeURIComponent(b.name))
+            .then(function () { toast(b.name + " gelöscht"); ladeBenutzer(); }, function (err) { toast(err.message); });
+        }));
+      }
+      if (kn.childNodes.length) k.appendChild(kn);
+      box.appendChild(k);
+    });
+  }
+  // Knopf mit Rückfrage: erster Tipp „Wirklich?“, zweiter Tipp führt aus
+  function sicherKnopf(text, fn) {
+    var bereit = false, k = miniKnopf(text, function () {
+      if (!bereit) { bereit = true; k.textContent = "Wirklich?"; setTimeout(function () { bereit = false; k.textContent = text; }, 3000); return; }
+      bereit = false; k.textContent = text; fn();
+    });
+    return k;
+  }
+  function zeigeStartPasswort(name, pw) {
+    var box = $("startPasswortBox"); box.innerHTML = "";
+    var a = document.createElement("div"); a.textContent = "Start-Passwort für " + name + ":";
+    var p = document.createElement("div"); p.className = "pw"; p.textContent = pw;
+    var h = document.createElement("div"); h.className = "hinweis"; h.style.marginTop = "4px";
+    h.textContent = "Persönlich oder per Messenger weitergeben. " + name + " muss es bei der ersten Anmeldung ändern.";
+    box.appendChild(a); box.appendChild(p); box.appendChild(h);
+    var r = document.createElement("div"); r.className = "reihe";
+    var kopie = document.createElement("button"); kopie.type = "button"; kopie.className = "btn"; kopie.textContent = "Zugangsdaten kopieren";
+    kopie.onclick = function () {
+      var text = "Einsatz-Diktat\n" + location.origin + "\nBenutzer: " + name + "\nStart-Passwort: " + pw;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+        .then(function () { toast("Kopiert"); }, function () { toast("Kopieren nicht möglich – bitte abschreiben"); });
+    };
+    r.appendChild(kopie); box.appendChild(r);
+    box.classList.remove("versteckt");
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  $("benutzerForm").onsubmit = function (ev) {
+    ev.preventDefault();
+    $("benutzerFehler").textContent = ""; $("benutzerKnopf").disabled = true;
+    api("POST", "/api/admin/benutzer", { name: $("benutzerName").value.trim(), admin: $("benutzerAdmin").checked })
+      .then(function (j) {
+        $("benutzerName").value = ""; $("benutzerAdmin").checked = false;
+        zeigeStartPasswort(j.name, j.start_passwort); ladeBenutzer();
+      }, function (err) { $("benutzerFehler").textContent = err.message; })
+      .then(function () { $("benutzerKnopf").disabled = false; });
+  };
 
   /* ---------- Übersicht ---------- */
   function ladeListe() {
@@ -593,7 +721,7 @@
   /* ---------- Start ---------- */
   if (location.hash) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
   idbAlle().then(function (a) { ausstehend = a; }).then(function () {
-    return api("GET", "/api/ich").then(nachAnmeldung, function (err) {
+    return api("GET", "/api/ich").then(angemeldetAls, function (err) {
       if (err.status === 401) zeigeLogin();
       else {
         // Server nicht erreichbar: Übersicht mit Hinweis, Aufnahmen bleiben gemerkt

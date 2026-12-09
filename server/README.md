@@ -45,10 +45,11 @@ oder per SSH aus dem WLAN „Pfalz-TV“ mit dem freigegebenen Laptop).
    Es nimmt die nächste freie CT-ID, 4 Kerne (höchstens die Hälfte der Host-Threads), 6 GB RAM (weniger, wenn der Host
    nicht genug frei hat), 2 GB Swap, 20 GB Disk, `cpuunits=50`, `onboot=1`, Start nach der BVD-App.
    Das Modell (ca. 1,6 GB) wird einmalig heruntergeladen.
-4. Benutzer anlegen:
+4. Ersten Administrator anlegen. Das Start-Passwort wird angezeigt und muss bei der ersten Anmeldung geändert werden:
    ```bash
-   pct exec <ctid> -- einsatz-diktat-user add <name>
+   pct exec <ctid> -- einsatz-diktat-user add <name> --admin --start
    ```
+   Alle weiteren Benutzer legt der Administrator in der App unter **Einstellungen** an.
 5. In UniFi den Container (`einsatz-diktat`) als Client mit fester IP eintragen, damit die Adresse nicht doppelt vergeben wird.
 
 ## Erreichbarkeit: DuckDNS und Nginx Proxy Manager
@@ -90,7 +91,8 @@ Aufnahmen, die nicht hochgeladen werden können, bleiben auf dem iPhone und werd
 
 | Befehl (im Container, `pct enter <ctid>`) | Wirkung |
 |---|---|
-| `einsatz-diktat-user add\|passwd\|del <name>`, `einsatz-diktat-user list` | Konten verwalten. Ein Passwortwechsel meldet alle Sitzungen ab |
+| `einsatz-diktat-user add <name> [--admin] [--start]` | Konto anlegen; `--start` erzeugt ein Start-Passwort und zeigt es an |
+| `einsatz-diktat-user passwd <name> [--start]`, `admin <name> an\|aus`, `del <name>`, `list` | Passwort neu setzen, Admin-Recht, löschen, auflisten. Ein Passwortwechsel meldet alle Sitzungen ab |
 | `einsatz-diktat-update` | Backup → Code von GitHub → Abhängigkeiten → Neustart |
 | `einsatz-diktat-backup` | Backup sofort (läuft sonst täglich 03:15, 14 Tage nach `/opt/backups`) |
 | `einsatz-diktat-modell <id>` | weiteres Modell laden und umschalten |
@@ -143,6 +145,11 @@ ED_ECHTES_MODELL=1 /opt/einsatz-diktat/venv/bin/python -m pytest -q -s tests/tes
 
 - Jede API-Anfrage braucht eine Anmeldung. Das Sitzungs-Cookie ist `HttpOnly`, `Secure` und `SameSite=Strict` und gilt
   30 Tage. Passwörter werden mit argon2 gespeichert.
+- Benutzerverwaltung in der App (**Einstellungen**, nur für Administratoren): Benutzer anlegen, Start-Passwort neu
+  vergeben, Admin-Recht geben oder nehmen, löschen. Ein Start-Passwort (12 Zeichen, zufällig) muss bei der ersten
+  Anmeldung geändert werden; bis dahin ist außer dem Passwortwechsel nichts erlaubt. Solange es nicht geändert ist,
+  steht es für Administratoren lesbar in der Datenbank – danach nur noch als argon2-Hash.
+- Alle Benutzer sehen und bearbeiten dieselben Einsätze (gemeinsames Wachbuch).
 - Login: höchstens 5 Versuche pro Minute je IP. Danach kommt 429, auch beim richtigen Passwort. Fehlversuche stehen als
   `LOGIN FEHLGESCHLAGEN ip=…` im Journal.
 - Begrenzung: 240 API-Anfragen und 20 Uploads pro Minute je IP. Uploads höchstens 25 MB, nur `audio/mp4`, `audio/webm`,

@@ -148,11 +148,28 @@ async def sicherheit(request: Request, call_next):
 
 # ---------- Anmeldung ----------
 
-def angemeldet(request: Request) -> str:
+def sitzung(request: Request) -> dict:
+    """Angemeldet, auch wenn das Start-Passwort noch geändert werden muss."""
     name = auth.sitzung_pruefen(request.cookies.get(auth.COOKIE_NAME))
-    if not name:
+    info = auth.benutzer_info(name) if name else None
+    if not info:
         raise HTTPException(status_code=401, detail="Nicht angemeldet")
-    return name
+    return info
+
+
+def angemeldet(info: dict = Depends(sitzung)) -> str:
+    """Angemeldet und Start-Passwort bereits geändert."""
+    if info["muss_aendern"]:
+        raise HTTPException(status_code=403, detail="Bitte zuerst das Start-Passwort ändern")
+    return info["name"]
+
+
+def admin(info: dict = Depends(sitzung)) -> str:
+    if info["muss_aendern"]:
+        raise HTTPException(status_code=403, detail="Bitte zuerst das Start-Passwort ändern")
+    if not info["admin"]:
+        raise HTTPException(status_code=403, detail="Nur für Administratoren")
+    return info["name"]
 
 
 class Anmeldung(BaseModel):
@@ -175,7 +192,7 @@ def anmelden(daten: Anmeldung, request: Request, response: Response):
         httponly=True, secure=config.einstellungen.cookie_secure, samesite="strict", path="/",
     )
     log.info("Login ok ip=%s name=%s", ip, daten.name.strip())
-    return {"name": daten.name.strip()}
+    return auth.benutzer_info(daten.name.strip())
 
 
 @app.post("/api/abmelden")
@@ -187,8 +204,104 @@ def abmelden(request: Request, response: Response):
 
 
 @app.get("/api/ich")
-def ich(name: str = Depends(angemeldet)):
-    return {"name": name}
+def ich(info: dict = Depends(sitzung)):
+    return info
+
+
+class PasswortWechsel(BaseModel):
+    alt: str = Field(max_length=256)
+    neu: str = Field(max_length=256)
+
+
+@app.post("/api/passwort")
+def passwort_aendern(daten: PasswortWechsel, request: Request, response: Response, info: dict = Depends(sitzung)):
+    ip = request.client.host if request.client else "?"
+    # Formfehler zählen nicht als Versuch, nur die Prüfung des bisherigen Passworts
+    if len(daten.neu) < auth.MIN_LAENGE:
+        raise HTTPException(status_code=422, detail=f"Neues Passwort muss mindestens {auth.MIN_LAENGE} Zeichen haben")
+    if daten.neu == daten.alt:
+        raise HTTPException(status_code=422, detail="Neues Passwort muss sich vom bisherigen unterscheiden")
+    if not login_begrenzer.erlaubt(ip):
+        raise HTTPException(status_code=429, detail="Zu viele Versuche – bitte eine Minute warten")
+    try:
+        auth.passwort_aendern(info["name"], daten.alt, daten.neu)
+    except PermissionError as ex:
+        log.warning("PASSWORTWECHSEL FEHLGESCHLAGEN ip=%s name=%s", ip, info["name"])
+        raise HTTPException(status_code=403, detail=str(ex)) from ex
+    except ValueError as ex:
+        raise HTTPException(status_code=422, detail=str(ex)) from ex
+    # Alle Sitzungen wurden beendet; diese Sitzung neu anlegen, damit man angemeldet bleibt
+    token = auth.sitzung_anlegen(info["name"])
+    response.set_cookie(
+        auth.COOKIE_NAME, token, max_age=config.einstellungen.sitzung_tage * 86400,
+        httponly=True, secure=config.einstellungen.cookie_secure, samesite="strict", path="/",
+    )
+    log.info("Passwort geändert ip=%s name=%s", ip, info["name"])
+    return auth.benutzer_info(info["name"])
+
+
+# ---------- Benutzerverwaltung (nur Admins) ----------
+
+class BenutzerNeu(BaseModel):
+    name: str = Field(max_length=64)
+    admin: bool = False
+
+
+class BenutzerAenderung(BaseModel):
+    admin: bool | None = None
+
+
+@app.get("/api/admin/benutzer")
+def admin_benutzer_liste(_: str = Depends(admin)):
+    return auth.benutzer_details()
+
+
+@app.post("/api/admin/benutzer", status_code=201)
+def admin_benutzer_anlegen(daten: BenutzerNeu, wer: str = Depends(admin)):
+    name = daten.name.strip()
+    if name.lower() in (n.lower() for n in auth.benutzer_liste()):
+        raise HTTPException(status_code=409, detail=f"Benutzer {name} gibt es schon")
+    start = auth.start_passwort_erzeugen()
+    try:
+        auth.benutzer_anlegen(name, start, admin=daten.admin, start=True)
+    except ValueError as ex:
+        raise HTTPException(status_code=422, detail=str(ex)) from ex
+    log.info("Benutzer angelegt name=%s admin=%s von=%s", name, daten.admin, wer)
+    return {"name": name, "admin": daten.admin, "start_passwort": start}
+
+
+@app.post("/api/admin/benutzer/{name}/zuruecksetzen")
+def admin_passwort_zuruecksetzen(name: str, wer: str = Depends(admin)):
+    if name not in auth.benutzer_liste():
+        raise HTTPException(status_code=404, detail="Benutzer nicht gefunden")
+    if name == wer:
+        raise HTTPException(status_code=409, detail="Eigenes Passwort bitte über „Passwort ändern“")
+    start = auth.start_passwort_erzeugen()
+    auth.benutzer_anlegen(name, start, start=True)
+    log.info("Start-Passwort neu name=%s von=%s", name, wer)
+    return {"name": name, "start_passwort": start}
+
+
+@app.patch("/api/admin/benutzer/{name}")
+def admin_benutzer_aendern(name: str, daten: BenutzerAenderung, wer: str = Depends(admin)):
+    if name not in auth.benutzer_liste():
+        raise HTTPException(status_code=404, detail="Benutzer nicht gefunden")
+    if daten.admin is not None:
+        if not daten.admin and name == wer:
+            raise HTTPException(status_code=409, detail="Du kannst dir die Admin-Rechte nicht selbst entziehen")
+        auth.admin_setzen(name, daten.admin)
+        log.info("Admin-Recht name=%s admin=%s von=%s", name, daten.admin, wer)
+    return next(b for b in auth.benutzer_details() if b["name"] == name)
+
+
+@app.delete("/api/admin/benutzer/{name}", status_code=204)
+def admin_benutzer_loeschen(name: str, wer: str = Depends(admin)):
+    if name == wer:
+        raise HTTPException(status_code=409, detail="Du kannst dich nicht selbst löschen")
+    if not auth.benutzer_loeschen(name):
+        raise HTTPException(status_code=404, detail="Benutzer nicht gefunden")
+    log.info("Benutzer gelöscht name=%s von=%s", name, wer)
+    return Response(status_code=204)
 
 
 # ---------- Hilfsfunktionen ----------
