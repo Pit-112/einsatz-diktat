@@ -14,6 +14,7 @@ def client(tmp_path, monkeypatch):
     """Frischer Server mit leerer Datenbank. Ohne ED_ECHTES_MODELL=1 wird die Erkennung simuliert."""
     monkeypatch.setenv("ED_BASIS", str(tmp_path))
     monkeypatch.setenv("ED_COOKIE_SECURE", "false")
+    monkeypatch.setenv("ED_ANFRAGEN_PRO_MINUTE", "100000")
     monkeypatch.setenv("ED_FACHBEGRIFFE", str(SERVER / "fachbegriffe.txt"))
     if os.environ.get("ED_ECHTES_MODELL") != "1":
         monkeypatch.setenv("ED_FAKE_TRANSKRIPTION", "1")
@@ -43,9 +44,11 @@ def angemeldet(client):
 def warte_auf_status(client, eid, bid, ziel=("fertig", "fehler"), timeout=600):
     ende = time.time() + timeout
     while time.time() < ende:
-        e = client.get(f"/api/einsaetze/{eid}").json()
+        r = client.get(f"/api/einsaetze/{eid}")
+        assert r.status_code == 200, r.text
+        e = r.json()
         b = next(x for x in e["bausteine"] if x["id"] == bid)
         if b["status"] in ziel:
             return b
-        time.sleep(0.1)
+        time.sleep(0.5)
     raise AssertionError("Zeitüberschreitung bei der Umwandlung")
