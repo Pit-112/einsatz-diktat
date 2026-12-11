@@ -50,9 +50,11 @@
       <li>In derselben Aktion auf den Pfeil <b>›</b> (bzw. „Mehr anzeigen“) tippen und einstellen:
         <ul>
           <li><b>Methode</b>: <code>POST</code></li>
-          <li><b>Header</b> → <b>Neuen Header hinzufügen</b>:<br>
-            Schlüssel <code>Authorization</code>. Für den Text hier erst <b>Schlüssel erzeugen</b>, dann
-            <b>Schlüssel kopieren</b> tippen und im Header als Text einfügen:
+          <li><b>Header</b> aufklappen → <b>neue Überschrift hinzufügen</b> (so heißt „neuer Header“ auf Deutsch).
+            Die Zeile hat <b>zwei</b> Felder:<br>
+            links (grau „Schlüssel“): <code>Authorization</code> eintippen,<br>
+            rechts (grau „Text“): den Schlüssel einfügen. Dafür hier erst <b>Schlüssel erzeugen</b>, dann
+            <b>Schlüssel kopieren</b> tippen:
             <div class="schluessel-box">
               <button class="btn primaer" id="schluesselErzeugen" type="button">Schlüssel erzeugen</button>
               <div id="schluesselAnzeige" class="versteckt"><div class="hinweis" style="margin-top:8px">Dein Schlüssel:</div>
@@ -60,11 +62,14 @@
                 <button class="btn primaer" id="schluesselNochmal" type="button">Schlüssel kopieren</button></div>
             </div>
             Der Text muss mit <code>Bearer </code> (mit Leerzeichen) beginnen – das ist schon dabei.</li>
-          <li>Darunter (Anfragetext bzw. „Hauptteil anfordern“, je nach iOS-Version): <b>JSON</b> auswählen →
-            <b>Neues Feld hinzufügen</b> → <b>Text</b>.<br>
-            Schlüssel <code>text</code>, Wert: in das Feld tippen und oben in der Leiste die Variable
-            <b>Diktierter Text</b> auswählen (blaue Kapsel).</li>
+          <li><b>Haupttext anfordern</b>: <b>JSON</b> → <b>neues Feld hinzufügen</b> → <b>Text</b>. Auch hier zwei Felder:<br>
+            links (grau „Schlüssel“): <code>text</code> eintippen,<br>
+            rechts: in das Feld tippen und oben über der Tastatur die Variable <b>Diktierter Text</b> antippen
+            (blaue Kapsel). <b>Hier gehört nicht der Schlüssel hin!</b></li>
         </ul>
+        <div class="tipp">Richtig sieht es so aus: Header <code>Authorization</code> | <code>Bearer ed_…</code> –
+          Haupttext <code>text</code> | <b>Diktierter Text</b>. Ein leeres linkes Feld führt zu
+          „Die Netzwerkverbindung wurde unterbrochen“.</div>
         <div class="tipp">Der Schlüssel wird nur auf dieser Seite angezeigt, bis du sie verlässt. Geht er verloren: in den
           Einstellungen widerrufen und hier einen neuen erzeugen.</div></li>
       <li>Suche <code>Wörterbuchwert abrufen</code> → antippen. Es soll dastehen:
