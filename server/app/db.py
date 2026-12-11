@@ -89,8 +89,14 @@ NACHTRAEGE = {
         "zuletzt_einsatz": "INTEGER",
     },
     "einsaetze": {
-        "art": "TEXT NOT NULL DEFAULT 'einsatz'",  # einsatz | doku | uebung
+        "art": "TEXT NOT NULL DEFAULT 'einsatz'",  # einsatz | doku | uebung | aufgaben (genau einer, Sammelbehälter)
         "angaben": "TEXT",  # JSON, z. B. Teilnehmerzahlen und Haken der Alarmübung
+        "quelle": "TEXT",   # 'watch' = per Kurzbefehl von der Apple Watch angelegt
+    },
+    "bausteine": {
+        "quelle": "TEXT",   # 'watch' = per Kurzbefehl diktiert
+        "erledigt": "INTEGER NOT NULL DEFAULT 0",  # nur im Bereich Aufgaben
+        "erledigt_am": "TEXT",
     },
 }
 

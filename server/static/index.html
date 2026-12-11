@@ -64,10 +64,13 @@
     <p class="hinweis">
       Die Aufnahme wird an den eigenen Server geschickt und dort mit einem deutschen Whisper-Modell umgewandelt.
       Einsätze liegen auf dem Server und sind auf iPhone und PC gleich. Ist der Server nicht erreichbar,
-      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S5</span>
+      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S6</span>
     </p>
   </main>
   <div class="daumenleiste">
+    <button class="aufgaben-streifen" id="zurAufgaben" type="button">
+      <span>☑ Aufgaben</span><span id="aufgabenOffen"></span><span class="pfeil-r">›</span>
+    </button>
     <div class="kachelreihe">
       <button class="kachel uebung-kachel" id="zurUebung" type="button">
         <span class="dk-titel">Alarmübung ›</span>
@@ -185,9 +188,13 @@
     <p class="hinweis" style="margin-top:0">
       Ein Kurzbefehl auf der Watch diktiert per Siri und legt den Text als Baustein im zuletzt geöffneten
       Einsatz bzw. der Alarmübung ab (bis 12 Stunden nach der letzten Änderung, sonst wird ein neuer Einsatz angelegt).
-      Beginnt das Diktat mit einem Abschnitt („Lage: …“), wird er übernommen. Dafür braucht der Kurzbefehl einen
-      eigenen Schlüssel, der nur Diktate ablegen darf.
+      Beginnt das Diktat mit einem Abschnitt („Lage: …“), wird er übernommen. Mit „Alarmübung …“,
+      „Dokumentation …“, „Aufgabe …“ oder „Neuer Einsatz …“ am Anfang wird direkt ein neuer Eintrag in diesem
+      Bereich angelegt. Dafür braucht der Kurzbefehl einen eigenen Schlüssel, der nur Diktate ablegen darf.
     </p>
+    <div class="reihe">
+      <a class="btn link-knopf" href="anleitung.html">Schritt-für-Schritt-Anleitung öffnen</a>
+    </div>
     <div id="schluesselNeuBox" class="startpasswort versteckt"></div>
     <div id="schluesselListe"></div>
     <div class="reihe">
@@ -284,7 +291,7 @@
       </div>
     </div>
 
-    <h2>Verlauf <span id="anzahl"></span> · neueste oben</h2>
+    <h2><span id="verlaufTitel">Verlauf</span> <span id="anzahl"></span><span id="verlaufZusatz"> · neueste oben</span></h2>
     <div id="verlauf"></div>
 
     <div class="unten">

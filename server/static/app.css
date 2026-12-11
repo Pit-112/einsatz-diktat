@@ -129,7 +129,7 @@ header .titel .sub + h1 { margin-top: 1px; }
 .kachel .dk-titel { display: block; font-size: 16px; font-weight: 700; }
 .kachel .dk-text { display: block; font-size: 12px; opacity: .9; }
 .daumenleiste .btn.riesig { display: block; }
-#ansicht-liste main { padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
+#ansicht-liste main { padding-bottom: calc(250px + env(safe-area-inset-bottom)); }
 #ansicht-dokuliste main { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
 
 /* Abschnitte: Ablauf mit Pfeilen (größer), darunter die übrigen */
@@ -179,3 +179,48 @@ label.haken.gross input { width: 26px; height: 26px; accent-color: #c99a00; flex
 .anleitung code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; background: var(--weiss);
   border-radius: 4px; padding: 0 3px; word-break: break-all; }
 .uebung header .logo { filter: drop-shadow(0 0 2px rgba(60,40,0,.55)); }
+
+/* ---------- Version S6: Aufgaben (violett), Apple-Watch-Kennzeichen ---------- */
+.aufgaben { --rot: #6b3fa0; --rot-hell: #efe7f8; --rot-text: #6b3fa0; }
+@media (prefers-color-scheme: dark) { .aufgaben { --rot-hell: #2a1a3d; --rot-text: #c6a2f0; } }
+.aufgaben-streifen { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 8px; border: none;
+  border-radius: 10px; padding: 6px 12px; background: #6b3fa0; color: #fff; font: inherit; font-size: 15px; font-weight: 700;
+  box-shadow: 0 2px 8px rgba(107,63,160,.3); }
+.aufgaben-streifen #aufgabenOffen { font-weight: 500; font-size: 13px; opacity: .9; flex: 1; text-align: left; }
+.aufgaben-streifen .pfeil-r { font-size: 18px; line-height: 1; }
+/* Aufgaben-Ansicht farblich abgesetzt */
+#ansicht-einsatz.aufgaben main { background: var(--rot-hell); min-height: 100vh; }
+#ansicht-einsatz.aufgaben .nachricht { background: var(--weiss); border-color: color-mix(in srgb, var(--rot) 30%, var(--linie));
+  border-left: 5px solid var(--rot); border-radius: 10px; display: flex; gap: 10px; align-items: flex-start; }
+#ansicht-einsatz.aufgaben .nachricht .a-text { flex: 1; min-width: 0; }
+.aufgabe-haken { width: 28px; height: 28px; margin: 2px 0 0; accent-color: var(--rot); flex: none; }
+#ansicht-einsatz.aufgaben .nachricht.erledigt { opacity: .6; border-left-color: var(--grau); }
+#ansicht-einsatz.aufgaben .nachricht.erledigt .inhalt { text-decoration: line-through; color: var(--grau); }
+.trenner { font-size: 13px; color: var(--grau); text-transform: uppercase; letter-spacing: .04em; margin: 18px 0 8px; }
+.tag.watch { background: #1c1c1e; color: #fff; }
+@media (prefers-color-scheme: dark) { .tag.watch { background: #f2f2f7; color: #1c1c1e; } }
+.link-knopf { display: block; text-align: center; text-decoration: none; flex: 1 1 100%; }
+
+/* Anleitung Kurzbefehl */
+.anleitung-seite main { padding-bottom: 60px; }
+.schritte { padding-left: 24px; margin: 0; }
+.schritte > li { margin-bottom: 14px; }
+.schritte ul { padding-left: 18px; margin: 6px 0 0; }
+.schritte ul li { margin-bottom: 8px; }
+.schritte code, .uebersicht code, .stichwoerter code, .schluessel-box code, .url-box code {
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; background: var(--flaeche);
+  border: 1px solid var(--linie); border-radius: 5px; padding: 0 4px; word-break: break-all; }
+.url-box, .schluessel-box { margin: 8px 0; }
+.url-box code { display: block; padding: 8px 10px; font-size: 15px; }
+.schluessel-box code { display: block; padding: 8px 10px; margin: 6px 0; }
+.schritte .btn { margin-top: 6px; }
+.tipp { font-size: 13px; color: var(--grau); margin-top: 6px; padding-left: 10px; border-left: 3px solid var(--linie); }
+.uebersicht { border: 2px solid var(--rot); border-radius: 12px; padding: 10px 12px; margin-top: 4px; }
+.uebersicht .u-titel { font-weight: 700; margin-bottom: 6px; }
+.uebersicht .aktion { background: var(--flaeche); border-radius: 8px; padding: 7px 10px; margin-bottom: 6px; font-size: 14px; }
+.stichwoerter { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stichwoerter th, .stichwoerter td { text-align: left; vertical-align: top; padding: 7px 6px; border-bottom: 1px solid var(--linie); }
+.stichwoerter th { color: var(--grau); font-weight: 600; font-size: 13px; }
+.tag { white-space: nowrap; }
+#ansicht-einsatz.aufgaben .kopf { flex-wrap: wrap; row-gap: 0; }
+#ansicht-einsatz.aufgaben .kopf > span:last-child { margin-left: auto; white-space: nowrap; }

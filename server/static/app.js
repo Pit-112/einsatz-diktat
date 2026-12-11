@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "S5";
+  var VERSION = "S6";
   var ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe", "Ansprechpartner"];
   var ABLAUF = ["Alarmierung", "Lage", "Maßnahmen"];        // oben, mit Pfeilen
   var UEBRIGE = ABSCHNITTE.filter(function (a) { return ABLAUF.indexOf(a) < 0; });
@@ -11,8 +11,10 @@
   var ART = {
     einsatz: { zurueck: "‹ Einsätze", kopieren: "Für Copilot kopieren", wort: "Einsatz", farbe: "#b01e1e" },
     uebung: { zurueck: "‹ Übungen", kopieren: "Für Copilot kopieren", wort: "Übung", farbe: "#f4c20d" },
-    doku: { zurueck: "‹ Doku", kopieren: "Für KI kopieren", wort: "Doku", farbe: "#1f5fa8" }
+    doku: { zurueck: "‹ Doku", kopieren: "Für KI kopieren", wort: "Doku", farbe: "#1f5fa8" },
+    aufgaben: { zurueck: "‹ Einsätze", kopieren: "Offene für Copilot kopieren", wort: "Aufgaben", farbe: "#6b3fa0" }
   };
+  var WATCH = "⌚ Apple Watch";
   function artVon(e) { return ART[e && e.art] ? e.art : "einsatz"; }
 
   var liste = [];          // Einsätze bzw. Dokus der aktuellen Übersicht
@@ -68,6 +70,14 @@
     offen = null; listenArt = "einsatz"; zeige("liste");
     ladeListe(); ladeStatus();
   }
+  function ladeAufgabenZahl() {
+    return api("GET", "/api/aufgaben").then(function (a) {
+      $("aufgabenOffen").textContent = a.offen ? a.offen + " offen" : "keine offenen";
+    }, function () {});
+  }
+  $("zurAufgaben").onclick = function () {
+    api("GET", "/api/aufgaben").then(function (a) { return oeffneEinsatz(a.id); }, function (err) { toast(err.message); });
+  };
   function zeigeDokuListe() {
     offen = null; listenArt = "doku"; zeige("dokuliste");
     ladeListe();
@@ -84,11 +94,15 @@
       var art = artVon(e), a = ART[art];
       $("ansicht-einsatz").classList.toggle("doku", art === "doku");
       $("ansicht-einsatz").classList.toggle("uebung", art === "uebung");
-      $("abschnittBereich").classList.toggle("versteckt", art === "doku");
+      $("ansicht-einsatz").classList.toggle("aufgaben", art === "aufgaben");
+      $("abschnittBereich").classList.toggle("versteckt", art === "doku" || art === "aufgaben");
+      $("umbenennen").classList.toggle("versteckt", art === "aufgaben");
+      $("verlaufTitel").textContent = art === "aufgaben" ? "Aufgaben" : "Verlauf";
+      $("verlaufZusatz").textContent = art === "aufgaben" ? " · offene oben" : " · neueste oben";
       $("uebungBereich").classList.toggle("versteckt", art !== "uebung");
       $("zurueck").textContent = a.zurueck;
       $("kopieren").textContent = a.kopieren;
-      $("einsatzLoeschen").textContent = a.wort + " löschen";
+      $("einsatzLoeschen").textContent = art === "aufgaben" ? "Erledigte Aufgaben löschen" : a.wort + " löschen";
       if (art === "uebung") zeichneUebung();
       $("mic").textContent = "Diktieren";
       zeige("einsatz");
@@ -186,8 +200,6 @@
       });
     }, function () {});
   }
-  function li(html) { var x = document.createElement("li"); x.innerHTML = html; return x; }
-  function esc(t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
   $("schluesselNeu").onclick = function () {
     $("schluesselNeu").disabled = true;
     api("POST", "/api/schluessel", { name: "Apple Watch" }).then(function (s) {
@@ -200,21 +212,10 @@
       kopie.onclick = function () { kopieren("Bearer " + s.schluessel).then(function () { toast("Kopiert – im Kurzbefehl beim Header „Authorization“ einfügen"); }, function () { toast("Kopieren nicht möglich"); }); };
       r.appendChild(kopie); box.appendChild(r);
       var h = document.createElement("div"); h.className = "hinweis"; h.style.marginTop = "10px";
-      h.textContent = "So richtest du den Kurzbefehl auf dem iPhone ein (er erscheint dann automatisch auf der Watch):";
+      h.textContent = "Jetzt kopieren und dann der Anleitung folgen. Den Schlüssel kann später niemand mehr anzeigen – bei Verlust einfach widerrufen und neu erzeugen.";
       box.appendChild(h);
-      var ol = document.createElement("ol"); ol.className = "anleitung";
-      var url = location.origin + "/api/kurzbefehl";
-      [
-        "App <b>Kurzbefehle</b> öffnen → <b>+</b> → Name „Einsatz-Diktat“.",
-        "Aktion <b>Text diktieren</b> hinzufügen (Sprache Deutsch, Beenden: nach Pause).",
-        "Aktion <b>Inhalte von URL abrufen</b>: URL <code>" + esc(url) + "</code>, Methode <b>POST</b>.",
-        "Dort unter <b>Header</b>: Schlüssel <code>Authorization</code>, Wert: den kopierten Text (<code>Bearer ed_…</code>).",
-        "Unter <b>Hauptteil anfordern</b>: <b>JSON</b>, Feld <code>text</code> (Text) = Variable <b>Diktierter Text</b>.",
-        "Aktion <b>Wörterbuchwert abrufen</b>: Schlüssel <code>meldung</code> aus <b>Inhalte von URL</b>, danach <b>Ergebnis anzeigen</b>.",
-        "Im Kurzbefehl unter <b>ⓘ</b> „Auf Apple Watch anzeigen“ einschalten. Auf der Watch als Komplikation „Kurzbefehle“ auf das Zifferblatt legen.",
-        "Für einen neuen Einsatz von der Watch aus: zweiten Kurzbefehl mit zusätzlichem JSON-Feld <code>neu</code> (Boolescher Wert) = an."
-      ].forEach(function (t) { ol.appendChild(li(t)); });
-      box.appendChild(ol);
+      var an = document.createElement("a"); an.className = "btn link-knopf"; an.href = "anleitung.html"; an.textContent = "Schritt-für-Schritt-Anleitung öffnen";
+      var r2 = document.createElement("div"); r2.className = "reihe"; r2.appendChild(an); box.appendChild(r2);
       box.classList.remove("versteckt");
       box.scrollIntoView({ behavior: "smooth", block: "start" });
       ladeSchluessel();
@@ -383,6 +384,7 @@
   }
   function ladeListe() {
     var art = listenArt;
+    if (art === "einsatz") ladeAufgabenZahl();
     return api("GET", "/api/einsaetze?art=" + art).then(function (l) { if (art === listenArt) { liste = l; zeichneEinsatzListe(); } },
       function (err) { if (err.status !== 401) listenFelder(art).letzte.innerHTML = '<div class="leerhinweis">Server nicht erreichbar.</div>'; });
   }
@@ -400,7 +402,7 @@
       var t = document.createElement("div"); t.className = "e-titel"; t.textContent = e.titel;
       var m = document.createElement("div"); m.className = "e-meta";
       var n = e.anzahl + ausstehend.filter(function (a) { return a.einsatzId === e.id; }).length;
-      m.textContent = datum(new Date(e.start)) + " · " + n + (n === 1 ? f.eins : f.mehr) + teilnehmerKurz(e) + (e.id === zl ? " · zuletzt geöffnet" : "");
+      m.textContent = datum(new Date(e.start)) + " · " + n + (n === 1 ? f.eins : f.mehr) + teilnehmerKurz(e) + (e.quelle === "watch" ? " · " + WATCH : "") + (e.id === zl ? " · zuletzt geöffnet" : "");
       var l = document.createElement("div"); l.className = "e-letzt"; l.textContent = e.letzter_text || "–";
       b.appendChild(t); b.appendChild(m); b.appendChild(l);
       b.onclick = function () { oeffneEinsatz(e.id); };
@@ -487,8 +489,13 @@
     $("einsatzTitel").textContent = offen.titel;
     var n = offen.bausteine.length + ausstehendFuer(offen.id).length;
     var doku = offen.art === "doku";
+    if (offen.art === "aufgaben") {
+      var erl = offen.bausteine.filter(function (b) { return b.erledigt; }).length;
+      $("einsatzSub").textContent = (n - erl) + " offen · " + erl + " erledigt";
+      return;
+    }
     $("einsatzSub").textContent = datum(new Date(offen.start)) + " " + uhrzeit(new Date(offen.start)) + " · " + n +
-      (doku ? (n === 1 ? " Block" : " Blöcke") : (n === 1 ? " Baustein" : " Bausteine"));
+      (doku ? (n === 1 ? " Block" : " Blöcke") : (n === 1 ? " Baustein" : " Bausteine")) + (offen.quelle === "watch" ? " · " + WATCH : "");
   }
   function zeichneAbschnitte() {
     if (!offen) return;
@@ -522,24 +529,41 @@
     var eintraege = offen.bausteine.map(function (b) { return { server: b, zeit: b.zeit }; })
       .concat(ausstehendFuer(offen.id).map(function (a) { return { lokal: a, zeit: a.zeit }; }));
     eintraege.sort(function (x, y) { return new Date(y.zeit) - new Date(x.zeit) || ((y.server && y.server.id) || 0) - ((x.server && x.server.id) || 0); });
-    $("anzahl").textContent = eintraege.length ? "(" + eintraege.length + ")" : "";
+    var aufg = offen.art === "aufgaben";
+    function erledigt(x) { return !!(x.server && x.server.erledigt); }
+    var offenZahl = eintraege.filter(function (x) { return !erledigt(x); }).length;
+    $("anzahl").textContent = aufg ? "(" + offenZahl + " offen)" : (eintraege.length ? "(" + eintraege.length + ")" : "");
     if (!eintraege.length) {
       box.innerHTML = '<div class="leerhinweis">' + (offen.art === "doku" ? "Noch keine Textblöcke. „Diktieren“ tippen und lossprechen."
+        : aufg ? "Keine Aufgaben. „Diktieren“ tippen – jede Aufnahme wird eine Aufgabe."
         : "Noch keine Bausteine. Abschnitt wählen und „Diktieren“ tippen.") + '</div>';
       return;
     }
-    eintraege.forEach(function (x) { box.appendChild(x.server ? serverBaustein(x.server) : lokalerBaustein(x.lokal)); });
+    if (aufg) {
+      eintraege.filter(function (x) { return !erledigt(x); }).forEach(function (x) { box.appendChild(x.server ? serverBaustein(x.server) : lokalerBaustein(x.lokal)); });
+      var fertig = eintraege.filter(erledigt);
+      if (fertig.length) {
+        var t = document.createElement("div"); t.className = "trenner"; t.textContent = "Erledigt (" + fertig.length + ")"; box.appendChild(t);
+        fertig.forEach(function (x) { box.appendChild(serverBaustein(x.server)); });
+      }
+    } else eintraege.forEach(function (x) { box.appendChild(x.server ? serverBaustein(x.server) : lokalerBaustein(x.lokal)); });
     neuesteId = null;
   }
 
-  function kopfZeile(zeit, abschnitt, zustand, zustandFehler) {
+  function kopfZeile(zeit, abschnitt, zustand, zustandFehler, quelle) {
     var kopf = document.createElement("div"); kopf.className = "kopf";
     var links = document.createElement("span");
-    if (offen && offen.art === "doku") {
+    if (offen && offen.art === "aufgaben") {
+      links.appendChild(document.createTextNode(datum(new Date(zeit)).slice(0, 6) + " " + uhrzeit(new Date(zeit))));
+    } else if (offen && offen.art === "doku") {
       var tg = document.createElement("span"); tg.className = "tag"; tg.textContent = "Textblock"; links.appendChild(tg);
     } else {
       links.appendChild(document.createTextNode(uhrzeit(new Date(zeit)) + " · "));
       var tag = document.createElement("span"); tag.className = "tag"; tag.textContent = abschnitt; links.appendChild(tag);
+    }
+    if (quelle === "watch") {
+      links.appendChild(document.createTextNode(" "));
+      var w = document.createElement("span"); w.className = "tag watch"; w.textContent = WATCH; links.appendChild(w);
     }
     if (zustand) {
       links.appendChild(document.createTextNode(" "));
@@ -565,8 +589,8 @@
     var el = document.createElement("div");
     var inArbeit = b.status === "wartet" || b.status === "laeuft" || b.status === "hochgeladen";
     var fehler = b.status === "fehler";
-    el.className = "nachricht" + (inArbeit ? " laeuft" : "") + (fehler ? " leer" : "") + (b.id === neuesteId ? " neu" : "");
-    var k = kopfZeile(b.zeit, b.abschnitt, inArbeit ? ZUSTAND[b.status] : (fehler ? "Fehler" : ""), fehler);
+    el.className = "nachricht" + (inArbeit ? " laeuft" : "") + (fehler ? " leer" : "") + (b.id === neuesteId ? " neu" : "") + (b.erledigt ? " erledigt" : "");
+    var k = kopfZeile(b.zeit, b.abschnitt, inArbeit ? ZUSTAND[b.status] : (fehler ? "Fehler" : ""), fehler, b.quelle);
     var inhalt = document.createElement("div"); inhalt.className = "inhalt";
     if (inArbeit) inhalt.textContent = b.status === "laeuft" ? "… wird umgewandelt" : "… wartet auf Umwandlung";
     else if (fehler) inhalt.textContent = "[" + (b.fehlertext === "Nichts erkannt" ? "Nichts erkannt – bitte neu diktieren oder löschen" : "Umwandlung fehlgeschlagen: " + (b.fehlertext || "unbekannt")) + "]";
@@ -593,6 +617,20 @@
     k.rechts.appendChild(loeschKnopf(function () {
       api("DELETE", "/api/bausteine/" + b.id).then(ladeOffen, function (err) { toast(err.message); });
     }));
+    if (offen && offen.art === "aufgaben") {
+      var haken = document.createElement("input"); haken.type = "checkbox"; haken.className = "aufgabe-haken";
+      haken.checked = !!b.erledigt; haken.disabled = inArbeit || fehler;
+      haken.setAttribute("aria-label", "Erledigt");
+      haken.onchange = function () {
+        b.erledigt = haken.checked ? 1 : 0; zeichneVerlauf();
+        api("PATCH", "/api/bausteine/" + b.id, { erledigt: haken.checked }).then(function () { toast(haken.checked ? "Erledigt" : "Wieder offen"); ladeOffen(); },
+          function (err) { toast(err.message); ladeOffen(); });
+      };
+      var textTeil = document.createElement("div"); textTeil.className = "a-text";
+      textTeil.appendChild(k.kopf); textTeil.appendChild(inhalt);
+      el.appendChild(haken); el.appendChild(textTeil);
+      return el;
+    }
     el.appendChild(k.kopf); el.appendChild(inhalt);
     return el;
   }
@@ -782,7 +820,7 @@
         rekorder.ondataavailable = function (ev) { if (ev.data && ev.data.size) teile.push(ev.data); };
         rekorder.onstop = verarbeiteAufnahme;
         rekorder.start(1000);
-        setStatus("Aufnahme läuft – Abschnitt: " + aufnahmeInfo.abschnitt);
+        setStatus(offen && (offen.art === "doku" || offen.art === "aufgaben") ? "Aufnahme läuft …" : "Aufnahme läuft – Abschnitt: " + aufnahmeInfo.abschnitt);
       })
       .catch(function (e) {
         aktiv = false; aktualisiereKnopf();
@@ -843,6 +881,17 @@
       fertige.forEach(function (b, i) { zeilen.push("--- Block " + (i + 1) + " ---", b.text, ""); });
       return zeilen.join("\n").trim();
     }
+    if (e.art === "aufgaben") {
+      var offene = fertige.filter(function (b) { return !b.erledigt; }), jetzt = new Date();
+      if (fuerCopilot) {
+        zeilen.push("Hier sind meine offenen Aufgaben (Stand " + datum(jetzt) + " " + uhrzeit(jetzt) + "). Ordne sie nach Dringlichkeit und schlage eine sinnvolle Reihenfolge vor:", "");
+        offene.forEach(function (b) { zeilen.push("- " + b.text + " (notiert " + datum(new Date(b.zeit)) + ")"); });
+      } else {
+        zeilen.push("AUFGABEN – Stand " + datum(jetzt) + " " + uhrzeit(jetzt), "");
+        fertige.forEach(function (b) { zeilen.push((b.erledigt ? "[x] " : "[ ] ") + b.text + " (notiert " + datum(new Date(b.zeit)) + ")"); });
+      }
+      return zeilen.join("\n");
+    }
     if (e.art === "uebung") {
       var a = angabenVon(e);
       function zahl(n) { return n === null ? "nicht angegeben" : String(n); }
@@ -866,7 +915,7 @@
     });
     return zeilen.join("\n");
   }
-  function hatInhalt(e) { return e && (e.art === "uebung" || e.bausteine.some(function (b) { return b.status === "fertig" && b.text; })); }
+  function hatInhalt(e) { return e && (e.art === "uebung" || e.bausteine.some(function (b) { return b.status === "fertig" && b.text && !(e.art === "aufgaben" && b.erledigt); })); }
   function kopieren(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
     return new Promise(function (ok, fehler) {
@@ -876,8 +925,8 @@
     });
   }
   $("kopieren").onclick = function () {
-    if (!hatInhalt(offen)) { toast("Keine Bausteine"); return; }
-    kopieren(exportText(offen, true)).then(function () { toast(offen.art === "doku" ? "Kopiert – jetzt in Copilot / KI einfügen" : "Kopiert – jetzt in Copilot einfügen"); },
+    if (!hatInhalt(offen)) { toast(offen && offen.art === "aufgaben" ? "Keine offenen Aufgaben" : "Keine Bausteine"); return; }
+    kopieren(exportText(offen, true)).then(function () { toast(offen.art === "doku" ? "Kopiert – jetzt in Copilot / KI einfügen" : offen.art === "aufgaben" ? "Offene Aufgaben kopiert" : "Kopiert – jetzt in Copilot einfügen"); },
                                            function () { toast("Kopieren nicht möglich"); });
   };
   $("teilen").onclick = function () {
@@ -887,7 +936,8 @@
   };
   function dateiname(e) {
     var d = new Date(e.start);
-    return ({ doku: "Doku_", uebung: "Alarmuebung_" }[e.art] || "Einsatz_") + d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()) + "_" + zwei(d.getHours()) + zwei(d.getMinutes()) + ".txt";
+    if (e.art === "aufgaben") d = new Date();
+    return ({ doku: "Doku_", uebung: "Alarmuebung_", aufgaben: "Aufgaben_" }[e.art] || "Einsatz_") + d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()) + "_" + zwei(d.getHours()) + zwei(d.getMinutes()) + ".txt";
   }
   $("datei").onclick = function () {
     if (!hatInhalt(offen)) { toast("Keine Bausteine"); return; }
@@ -948,6 +998,18 @@
   var loeschBereit = false;
   $("einsatzLoeschen").onclick = function () {
     if (!offen) return;
+    if (offen.art === "aufgaben") {
+      var erl = offen.bausteine.filter(function (b) { return b.erledigt; });
+      if (!erl.length) { toast("Keine erledigten Aufgaben"); return; }
+      if (!loeschBereit) {
+        loeschBereit = true; $("einsatzLoeschen").textContent = "Wirklich " + erl.length + " erledigte löschen?";
+        setTimeout(function () { loeschBereit = false; $("einsatzLoeschen").textContent = "Erledigte Aufgaben löschen"; }, 3500); return;
+      }
+      loeschBereit = false; $("einsatzLoeschen").textContent = "Erledigte Aufgaben löschen";
+      Promise.all(erl.map(function (b) { return api("DELETE", "/api/bausteine/" + b.id).catch(function () {}); }))
+        .then(function () { toast(erl.length + " erledigte gelöscht"); ladeOffen(); });
+      return;
+    }
     if (!loeschBereit) {
       var wort = ART[artVon(offen)].wort;
       loeschBereit = true; $("einsatzLoeschen").textContent = { doku: "Wirklich ganze Doku löschen?", uebung: "Wirklich ganze Übung löschen?" }[offen.art] || "Wirklich ganzen Einsatz löschen?";

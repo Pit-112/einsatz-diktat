@@ -48,7 +48,7 @@ def test_kurzbefehl_ziel_und_abschnitt(angemeldet):
     r = c.post("/api/kurzbefehl", json={"text": "Lage: Rauch aus Halle 3"}, headers=kopf)
     assert r.status_code == 201, r.text
     j = r.json()
-    assert j["neu_angelegt"] and j["abschnitt"] == "Lage" and "Gespeichert in Einsatz" in j["meldung"]
+    assert j["neu_angelegt"] and j["abschnitt"] == "Lage" and j["meldung"].startswith("Neuer Einsatz angelegt: Einsatz ")
     b = c.get(f"/api/einsaetze/{j['einsatz_id']}").json()["bausteine"]
     assert b[0]["text"] == "Rauch aus Halle 3" and b[0]["abschnitt"] == "Lage"
 

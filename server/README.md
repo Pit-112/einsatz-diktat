@@ -147,6 +147,13 @@ cd /opt/app-src/server
 ED_ECHTES_MODELL=1 /opt/einsatz-diktat/venv/bin/python -m pytest -q -s tests/test_echtes_modell.py   # echtes Modell, > 2 min Audio
 ```
 
+## Aufgaben
+
+Violetter Streifen über „Alarmübung“ und „Doku-Bereich“. Jede Aufnahme (oder Tastatur-Eingabe) wird eine
+Aufgabe; mit dem Haken als erledigt markieren. „Offene für Copilot kopieren“ kopiert nur die nicht
+erledigten. „Erledigte Aufgaben löschen“ räumt auf. Technisch ist das ein einziger Eintrag in `einsaetze`
+mit `art='aufgaben'`; jeder Baustein ist eine Aufgabe (`bausteine.erledigt`).
+
 ## Alarmübung und Apple Watch
 
 **Alarmübung (gelb):** Startseite → „Alarmübung ›“. Diktat wie beim Einsatz (Abschnitte, Uhrzeiten), dazu
@@ -166,6 +173,12 @@ den Schlüssel einmal an und erklärt die Einrichtung des Kurzbefehls. Er diktie
   Start-Passwort geändert haben. Einzeln widerrufbar; „Neues Start-Passwort“ widerruft alle Schlüssel
   dieses Benutzers.
 - **Spracherkennung:** übernimmt bei diesem Weg Apple (Siri), nicht das Whisper-Modell auf dem NUC.
+- **Stichwörter am Anfang:** „Aufgabe …“ → neue Aufgabe; „Alarmübung …“ → neue Alarmübung;
+  „Dokumentation …“ / „Doku …“ → neue Doku; „Neuer Einsatz …“ → neuer Einsatz. Der Rest wird der erste
+  Baustein. Von der Watch angelegte Einträge und Bausteine tragen `quelle='watch'` und das Kennzeichen
+  „⌚ Apple Watch“.
+- **Anleitung:** `static/anleitung.html` (in der App: Einstellungen → „Schritt-für-Schritt-Anleitung öffnen“).
+  Die Seite trägt die Adresse des Servers selbst ein und erzeugt den Schlüssel an der passenden Stelle.
 
 ## Erkennung
 

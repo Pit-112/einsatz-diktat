@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b01e1e">
+<link rel="stylesheet" href="app.css">
+<title>Anleitung: Kurzbefehl für die Apple Watch</title>
+</head>
+<body>
+<section class="anleitung-seite">
+  <header>
+    <a class="kopfknopf" href="./" style="text-decoration:none">‹ App</a>
+    <div class="titel">
+      <h1>Apple Watch einrichten</h1>
+      <div class="sub">Kurzbefehl „Einsatz-Diktat“ Schritt für Schritt</div>
+    </div>
+    <img class="logo" src="logo.svg" alt="" width="40" height="40">
+  </header>
+  <main>
+    <p class="hinweis" style="margin-top:0">
+      Dauer etwa 10 Minuten. Alles wird auf dem <b>iPhone</b> eingerichtet, die Watch übernimmt den Kurzbefehl
+      automatisch. Diese Seite kannst du während der Einrichtung offen lassen.
+    </p>
+
+    <h2>Teil A · Vorbereitung</h2>
+    <ol class="schritte">
+      <li>Diese Seite auf dem iPhone in Einsatz-Diktat öffnen (Einstellungen → <b>Schritt-für-Schritt-Anleitung öffnen</b>)
+        – angemeldet mit deinem Benutzer. Adresse und Schlüssel kopierst du dann direkt hier an der passenden Stelle.
+        <div id="anmeldeHinweis" class="warnung versteckt">Du bist nicht angemeldet. Bitte zuerst <a href="./">in der App anmelden</a>
+          und die Anleitung von dort öffnen – sonst kann hier kein Schlüssel erzeugt werden.</div></li>
+      <li>Zwischen dieser Seite und der App <b>Kurzbefehle</b> wechselst du über den App-Umschalter
+        (vom unteren Rand nach oben wischen und halten).</li>
+    </ol>
+
+    <h2>Teil B · Kurzbefehl anlegen</h2>
+    <ol class="schritte" start="3">
+      <li>App <b>Kurzbefehle</b> öffnen (ist vorinstalliert, sonst kostenlos im App Store).</li>
+      <li>Unten <b>Kurzbefehle</b> → oben rechts <b>+</b>.</li>
+      <li>Oben auf den Namen tippen → <b>Umbenennen</b> → <code>Einsatz-Diktat</code>. Über dasselbe Menü kannst du
+        als Symbol ein rotes Mikrofon wählen.</li>
+      <li><b>Aktion hinzufügen</b> → in der Suche <code>Text diktieren</code> → antippen.<br>
+        Auf den kleinen Pfeil <b>›</b> der Aktion tippen: Sprache <b>Deutsch (Deutschland)</b>,
+        Zuhören beenden <b>Nach Pause</b>.</li>
+      <li>Unten im Suchfeld <code>Inhalte von URL abrufen</code> → antippen.<br>
+        Auf das blaue <b>URL</b> tippen und genau das eintragen:
+        <div class="url-box"><code id="url">…/api/kurzbefehl</code></div>
+        <button class="btn" id="urlKopieren" type="button">Adresse kopieren</button>
+        <div class="tipp">Steht dort schon „Diktierter Text“ als URL, diesen Eintrag löschen und die Adresse einfügen.</div></li>
+      <li>In derselben Aktion auf den Pfeil <b>›</b> (bzw. „Mehr anzeigen“) tippen und einstellen:
+        <ul>
+          <li><b>Methode</b>: <code>POST</code></li>
+          <li><b>Header</b> → <b>Neuen Header hinzufügen</b>:<br>
+            Schlüssel <code>Authorization</code>. Für den Text hier erst <b>Schlüssel erzeugen</b>, dann
+            <b>Schlüssel kopieren</b> tippen und im Header als Text einfügen:
+            <div class="schluessel-box">
+              <button class="btn primaer" id="schluesselErzeugen" type="button">Schlüssel erzeugen</button>
+              <div id="schluesselAnzeige" class="versteckt"><div class="hinweis" style="margin-top:8px">Dein Schlüssel:</div>
+                <code id="schluesselText"></code>
+                <button class="btn primaer" id="schluesselNochmal" type="button">Schlüssel kopieren</button></div>
+            </div>
+            Der Text muss mit <code>Bearer </code> (mit Leerzeichen) beginnen – das ist schon dabei.</li>
+          <li>Darunter (Anfragetext bzw. „Hauptteil anfordern“, je nach iOS-Version): <b>JSON</b> auswählen →
+            <b>Neues Feld hinzufügen</b> → <b>Text</b>.<br>
+            Schlüssel <code>text</code>, Wert: in das Feld tippen und oben in der Leiste die Variable
+            <b>Diktierter Text</b> auswählen (blaue Kapsel).</li>
+        </ul>
+        <div class="tipp">Der Schlüssel wird nur auf dieser Seite angezeigt, bis du sie verlässt. Geht er verloren: in den
+          Einstellungen widerrufen und hier einen neuen erzeugen.</div></li>
+      <li>Suche <code>Wörterbuchwert abrufen</code> → antippen. Es soll dastehen:
+        „<b>Wert</b> für <code>meldung</code> in <b>Inhalte von URL</b> abrufen“.
+        Auf „Schlüssel“ tippen und <code>meldung</code> eintragen.</li>
+      <li>Suche <code>Ergebnis anzeigen</code> → antippen. Es zeigt den <b>Wörterbuchwert</b> an.</li>
+      <li>Oben auf den Namen bzw. <b>ⓘ</b> → <b>Auf Apple Watch anzeigen</b> einschalten → <b>Fertig</b>.</li>
+    </ol>
+    <div class="uebersicht">
+      <div class="u-titel">So sieht der fertige Kurzbefehl aus</div>
+      <div class="aktion">🎙 Text diktieren · Deutsch · nach Pause</div>
+      <div class="aktion">🌐 Inhalte von URL abrufen · POST · Header Authorization · JSON <code>text</code> = Diktierter Text</div>
+      <div class="aktion">📖 Wert für <code>meldung</code> in Inhalte von URL abrufen</div>
+      <div class="aktion">💬 Ergebnis anzeigen: Wörterbuchwert</div>
+    </div>
+
+    <h2>Teil C · Am iPhone testen</h2>
+    <ol class="schritte" start="13">
+      <li>Im Kurzbefehl unten auf <b>▶</b> tippen und sagen: <i>„Aufgabe Testaufgabe“</i>.</li>
+      <li>Beim ersten Mal fragt das iPhone, ob der Kurzbefehl die Adresse aufrufen darf → <b>Immer erlauben</b>.</li>
+      <li>Anzeige: <b>Aufgabe gespeichert (1 offen)</b>. In der App erscheint sie unter <b>Aufgaben</b> mit
+        <span class="tag watch">⌚ Apple Watch</span>. Dort abhaken und mit „Erledigte Aufgaben löschen“ entfernen.</li>
+    </ol>
+
+    <h2>Teil D · Auf die Apple Watch</h2>
+    <ol class="schritte" start="16">
+      <li>Nach ein paar Minuten ist der Kurzbefehl auf der Watch in der App <b>Kurzbefehle</b>.</li>
+      <li>Schnell erreichbar: Zifferblatt gedrückt halten → <b>Bearbeiten</b> → <b>Komplikationen</b> →
+        ein Feld wählen → <b>Kurzbefehle</b> → <b>Einsatz-Diktat</b>.</li>
+      <li>Alternativ: <i>„Hey Siri, Einsatz-Diktat“</i>. Bei der Apple Watch Ultra auch über die Aktionstaste
+        (Watch-Einstellungen → Aktionstaste → Kurzbefehl).</li>
+      <li>Auf der Watch tippen, sprechen, kurz warten – die Bestätigung erscheint auf dem Display.</li>
+    </ol>
+
+    <h2>Teil E · Richtig sprechen</h2>
+    <table class="stichwoerter">
+      <tr><th>Du sagst am Anfang</th><th>Was passiert</th></tr>
+      <tr><td><b>Aufgabe</b> …</td><td>Neue Aufgabe im Bereich Aufgaben</td></tr>
+      <tr><td><b>Alarmübung</b> …</td><td>Neue Alarmübung (gelb); weitere Diktate landen danach in dieser Übung</td></tr>
+      <tr><td><b>Dokumentation</b> … / <b>Doku</b> …</td><td>Neue Doku (blau), der Rest wird der erste Textblock</td></tr>
+      <tr><td><b>Neuer Einsatz</b> …</td><td>Neuer Einsatz; weitere Diktate landen danach in diesem Einsatz</td></tr>
+      <tr><td><b>Lage:</b> … / <b>Maßnahmen</b> … usw.</td><td>Baustein in diesem Abschnitt des laufenden Einsatzes</td></tr>
+      <tr><td>alles andere</td><td>Baustein im zuletzt geöffneten Einsatz bzw. der Alarmübung (bis 12 Stunden nach der letzten Änderung), sonst neuer Einsatz</td></tr>
+    </table>
+    <p class="hinweis">Beispiele: <i>„Alarmübung Räumung Halle 3“</i> · <i>„Lage: alle am Sammelplatz Nord“</i> ·
+      <i>„Aufgabe Atemschutzgeräte prüfen lassen“</i> · <i>„Dokumentation Schaummittel drei Prozent Zumischung“</i>.
+      Alles von der Watch ist in der App mit <span class="tag watch">⌚ Apple Watch</span> gekennzeichnet.</p>
+
+    <h2>Wenn es nicht klappt</h2>
+    <ul class="schritte">
+      <li><b>„Schlüssel ungültig oder widerrufen“</b>: Header prüfen – Schlüssel <code>Authorization</code>, Wert
+        <code>Bearer ed_…</code>. Sonst in der App einen neuen Schlüssel erzeugen und einfügen.</li>
+      <li><b>Keine Verbindung</b>: Im Werks-WLAN ist die Adresse gesperrt – iPhone bzw. Watch über Mobilfunk nutzen.
+        Die Watch braucht das iPhone in der Nähe oder eine eigene Mobilfunk-/WLAN-Verbindung.
+        Das Diktat wird dann <b>nicht</b> gespeichert – bitte wiederholen.</li>
+      <li><b>Bricht zu früh ab</b>: In „Text diktieren“ Zuhören beenden auf <b>Beim Tippen</b> stellen.</li>
+      <li><b>Falscher Einsatz</b>: In der App den richtigen Einsatz einmal öffnen – er wird dann zum Ziel.</li>
+    </ul>
+    <p class="hinweis">Datenschutz: Bei diesem Weg wandelt Apple (Siri) die Sprache in Text um, nicht der eigene Server.
+      Keine Namen oder vertraulichen Angaben diktieren, solange das nicht geklärt ist.</p>
+  </main>
+</section>
+<div id="toast"></div>
+<script src="anleitung.js"></script>
+</body>
+</html>

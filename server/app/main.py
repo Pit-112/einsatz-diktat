@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import re
 import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -22,6 +23,7 @@ ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messunge
               "Übergabe", "Ansprechpartner"]
 ARTEN = ("einsatz", "doku", "uebung")
 TITEL = {"einsatz": "Einsatz ", "doku": "Doku ", "uebung": "Alarmübung "}
+AUFGABEN = "aufgaben"  # ein einziger Sammelbehälter; jeder Baustein ist eine Aufgabe
 ZIEL_STUNDEN = 12  # Kurzbefehl: so lange gilt der zuletzt geöffnete Einsatz noch als „laufend“
 ERLAUBTE_TYPEN = {
     "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/aac": ".m4a",
@@ -145,7 +147,7 @@ async def sicherheit(request: Request, call_next):
         h["Strict-Transport-Security"] = "max-age=31536000"
     if pfad.startswith("/api/"):
         h["Cache-Control"] = "no-store"
-    elif pfad in ("/", "/index.html", "/sw.js", "/app.js", "/manifest.json"):
+    elif pfad in ("/", "/index.html", "/sw.js", "/app.js", "/manifest.json", "/anleitung.html", "/anleitung.js"):
         h["Cache-Control"] = "no-cache"
     return antwort
 
@@ -423,7 +425,7 @@ def einsatz_anlegen(daten: EinsatzNeu, _: str = Depends(angemeldet)):
 def einsatz_lesen(eid: int, wer: str = Depends(angemeldet)):
     with db.verbindung() as con:
         e = _einsatz_holen(con, eid)
-        if e["art"] != "doku":  # Ziel für Diktate von der Apple Watch
+        if e["art"] in ("einsatz", "uebung"):  # Ziel für Diktate von der Apple Watch
             con.execute("UPDATE benutzer SET zuletzt_einsatz=? WHERE name=?", (eid, wer))
         e["bausteine"] = [_baustein_aus(r) for r in con.execute(
             "SELECT * FROM bausteine WHERE einsatz_id=? ORDER BY zeit, id", (eid,))]
@@ -453,7 +455,8 @@ def einsatz_aendern(eid: int, daten: EinsatzAenderung, _: str = Depends(angemeld
 @app.delete("/api/einsaetze/{eid}")
 def einsatz_loeschen(eid: int, _: str = Depends(angemeldet)):
     with db.verbindung() as con:
-        _einsatz_holen(con, eid)
+        if _einsatz_holen(con, eid)["art"] == AUFGABEN:
+            raise HTTPException(status_code=409, detail="Der Bereich Aufgaben kann nicht gelöscht werden")
         for r in con.execute("SELECT audio_pfad FROM bausteine WHERE einsatz_id=? AND audio_pfad IS NOT NULL", (eid,)):
             Path(r["audio_pfad"]).unlink(missing_ok=True)
         con.execute("DELETE FROM einsaetze WHERE id=?", (eid,))
@@ -527,6 +530,7 @@ class TextBaustein(BaseModel):
 class BausteinAenderung(BaseModel):
     text: str | None = Field(default=None, max_length=20000)
     abschnitt: str | None = None
+    erledigt: bool | None = None  # Aufgaben abhaken
 
 
 @app.post("/api/bausteine", status_code=201)
@@ -557,6 +561,9 @@ def baustein_aendern(bid: int, daten: BausteinAenderung, _: str = Depends(angeme
                         "fertig_am=COALESCE(fertig_am, ?) WHERE id=?", (t, db.jetzt(), bid))
         if daten.abschnitt is not None:
             con.execute("UPDATE bausteine SET abschnitt=? WHERE id=?", (_abschnitt(daten.abschnitt), bid))
+        if daten.erledigt is not None:
+            con.execute("UPDATE bausteine SET erledigt=?, erledigt_am=? WHERE id=?",
+                        (int(daten.erledigt), db.jetzt() if daten.erledigt else None, bid))
         _beruehrt(con, r["einsatz_id"])
         b = _baustein_aus(_baustein_holen(con, bid))
     ereignisse.melden({"typ": "baustein", "id": bid, "einsatz_id": b["einsatz_id"]})
@@ -634,6 +641,48 @@ def schluessel_widerrufen(kennung: str, wer: str = Depends(angemeldet)):
     return Response(status_code=204)
 
 
+# Stichwort am Anfang des Watch-Diktats → neuer Eintrag im passenden Bereich
+STICHWOERTER = [
+    ("aufgaben", r"aufgaben?"),
+    ("uebung", r"(?:alarm[\s-]*|neue\s+)übung"),
+    ("doku", r"doku(?:mentation)?|neue\s+doku"),
+    ("einsatz", r"neuer\s+einsatz"),
+]
+
+
+def stichwort_erkennen(text: str) -> tuple[str | None, str]:
+    """„Alarmübung Räumung Halle 3“ → ("uebung", "Räumung Halle 3")."""
+    for art, muster in STICHWOERTER:
+        m = re.match(rf"\s*(?:{muster})(?=$|[\s:,.;!\-])[\s:,.;!\-]*", text, re.IGNORECASE)
+        if m:
+            return art, text[m.end():].strip()
+    return None, text.strip()
+
+
+def _aufgaben_behaelter(con) -> dict:
+    r = con.execute("SELECT * FROM einsaetze WHERE art=? ORDER BY id LIMIT 1", (AUFGABEN,)).fetchone()
+    if r is None:
+        jetzt = db.jetzt()
+        cur = con.execute("INSERT INTO einsaetze(titel, start, abschnitt, erstellt, geaendert, art) "
+                          "VALUES ('Aufgaben', ?, 'Allgemein', ?, ?, ?)", (jetzt, jetzt, jetzt, AUFGABEN))
+        r = con.execute("SELECT * FROM einsaetze WHERE id=?", (cur.lastrowid,)).fetchone()
+    return _einsatz_aus(r)
+
+
+def _offene_aufgaben(con, eid: int) -> int:
+    return con.execute("SELECT COUNT(*) FROM bausteine WHERE einsatz_id=? AND erledigt=0", (eid,)).fetchone()[0]
+
+
+@app.get("/api/aufgaben")
+def aufgaben_lesen(_: str = Depends(angemeldet)):
+    with db.verbindung() as con:
+        e = _aufgaben_behaelter(con)
+        e["offen"] = _offene_aufgaben(con, e["id"])
+        e["bausteine"] = [_baustein_aus(r) for r in con.execute(
+            "SELECT * FROM bausteine WHERE einsatz_id=? ORDER BY zeit, id", (e["id"],))]
+    return e
+
+
 class KurzbefehlDiktat(BaseModel):
     text: str = Field(min_length=1, max_length=20000)
     abschnitt: str | None = None
@@ -643,8 +692,11 @@ class KurzbefehlDiktat(BaseModel):
 @app.post("/api/kurzbefehl", status_code=201)
 def kurzbefehl(daten: KurzbefehlDiktat, request: Request):
     """Diktat von der Apple Watch (Kurzbefehl „Text diktieren“ → POST mit Schlüssel).
-    Ziel: der zuletzt in der App geöffnete Einsatz bzw. die Alarmübung, wenn sie in den letzten
-    12 Stunden bearbeitet wurde, sonst ein neuer Einsatz."""
+
+    Stichwort am Anfang: „Aufgabe …“ → neue Aufgabe; „Alarmübung …“ → neue Alarmübung;
+    „Dokumentation …“ → neue Doku; „Neuer Einsatz …“ → neuer Einsatz. Der Rest wird der erste Baustein.
+    Ohne Stichwort: zuletzt in der App geöffneter Einsatz bzw. Alarmübung (wenn in den letzten
+    12 Stunden geändert), sonst ein neuer Einsatz. Alles wird als „Apple Watch“ gekennzeichnet."""
     ip = request.client.host if request.client else "?"
     kopf = request.headers.get("authorization", "")
     token = kopf[7:].strip() if kopf.lower().startswith("bearer ") else request.headers.get("x-schluessel")
@@ -654,41 +706,66 @@ def kurzbefehl(daten: KurzbefehlDiktat, request: Request):
             raise HTTPException(status_code=429, detail="Zu viele Versuche – bitte eine Minute warten")
         log.warning("KURZBEFEHL ABGELEHNT ip=%s", ip)
         raise HTTPException(status_code=401, detail="Schlüssel ungültig oder widerrufen")
-    text = daten.text.strip()
-    abschnitt = daten.abschnitt if daten.abschnitt in ABSCHNITTE else None
-    if abschnitt is None:
-        erkannt, rest = abschnitt_erkennen(text)
-        if erkannt and rest:
-            abschnitt, text = erkannt, rest
-    grenze = (datetime.now(timezone.utc) - timedelta(hours=ZIEL_STUNDEN)).isoformat(timespec="seconds")
-    with db.verbindung() as con:
-        ziel = None
-        if not daten.neu:
-            ziel = con.execute(
-                "SELECT e.* FROM einsaetze e JOIN benutzer b ON b.zuletzt_einsatz=e.id "
-                "WHERE b.name=? AND e.art<>'doku' AND e.geaendert>=?", (wer, grenze)).fetchone()
-        if ziel is None:
-            jetzt = db.jetzt()
-            titel = TITEL["einsatz"] + datetime.now().astimezone().strftime("%d.%m.%Y %H:%M")
-            cur = con.execute(
-                "INSERT INTO einsaetze(titel, start, abschnitt, erstellt, geaendert, art) VALUES (?,?,?,?,?, 'einsatz')",
-                (titel, jetzt, abschnitt or "Allgemein", jetzt, jetzt))
-            con.execute("UPDATE benutzer SET zuletzt_einsatz=? WHERE name=?", (cur.lastrowid, wer))
-            ziel = con.execute("SELECT * FROM einsaetze WHERE id=?", (cur.lastrowid,)).fetchone()
-            neu_angelegt = True
-        else:
-            neu_angelegt = False
-        abschnitt = abschnitt or ziel["abschnitt"] or "Allgemein"
+
+    art, text = stichwort_erkennen(daten.text)
+    if art is None and daten.neu:
+        art = "einsatz"
+    jetzt = db.jetzt()
+
+    def baustein(con, eid: int, abschnitt: str, inhalt: str) -> int:
         cur = con.execute(
-            "INSERT INTO bausteine(einsatz_id, zeit, abschnitt, text, status, fertig_am) VALUES (?,?,?,?, 'fertig', ?)",
-            (ziel["id"], db.jetzt(), abschnitt, text, db.jetzt()))
-        bid = cur.lastrowid
-        _beruehrt(con, ziel["id"])
-    ereignisse.melden({"typ": "baustein", "id": bid, "einsatz_id": ziel["id"]})
-    log.info("Kurzbefehl-Diktat einsatz=%s von=%s", ziel["id"], wer)
-    return {"ok": True, "einsatz_id": ziel["id"], "einsatz": ziel["titel"], "abschnitt": abschnitt,
-            "neu_angelegt": neu_angelegt,
-            "meldung": f"Gespeichert in {ziel['titel']} · {abschnitt}" + (" (neu angelegt)" if neu_angelegt else "")}
+            "INSERT INTO bausteine(einsatz_id, zeit, abschnitt, text, status, fertig_am, quelle) "
+            "VALUES (?,?,?,?, 'fertig', ?, 'watch')", (eid, jetzt, abschnitt, inhalt, jetzt))
+        _beruehrt(con, eid)
+        return cur.lastrowid
+
+    with db.verbindung() as con:
+        if art == AUFGABEN:
+            if not text:
+                raise HTTPException(status_code=422, detail="Nach „Aufgabe“ fehlt der Text")
+            ziel = _aufgaben_behaelter(con)
+            bid = baustein(con, ziel["id"], "Allgemein", text)
+            offen = _offene_aufgaben(con, ziel["id"])
+            ergebnis = {"art": AUFGABEN, "abschnitt": "Allgemein", "neu_angelegt": False,
+                        "meldung": f"Aufgabe gespeichert ({offen} offen)"}
+        else:
+            abschnitt = daten.abschnitt if daten.abschnitt in ABSCHNITTE else None
+            if abschnitt is None and art != "doku":
+                erkannt, rest = abschnitt_erkennen(text)
+                if erkannt and rest:
+                    abschnitt, text = erkannt, rest
+            ziel = None
+            if art is None:
+                grenze = (datetime.now(timezone.utc) - timedelta(hours=ZIEL_STUNDEN)).isoformat(timespec="seconds")
+                r = con.execute(
+                    "SELECT e.* FROM einsaetze e JOIN benutzer b ON b.zuletzt_einsatz=e.id "
+                    "WHERE b.name=? AND e.art IN ('einsatz','uebung') AND e.geaendert>=?", (wer, grenze)).fetchone()
+                ziel = _einsatz_aus(r) if r else None
+            neu_angelegt = ziel is None
+            if ziel is None:
+                art = art or "einsatz"
+                titel = TITEL[art] + datetime.now().astimezone().strftime("%d.%m.%Y %H:%M")
+                cur = con.execute(
+                    "INSERT INTO einsaetze(titel, start, abschnitt, erstellt, geaendert, art, quelle) "
+                    "VALUES (?,?,?,?,?,?, 'watch')", (titel, jetzt, abschnitt or "Allgemein", jetzt, jetzt, art))
+                if art in ("einsatz", "uebung"):
+                    con.execute("UPDATE benutzer SET zuletzt_einsatz=? WHERE name=?", (cur.lastrowid, wer))
+                ziel = _einsatz_holen(con, cur.lastrowid)
+            abschnitt = abschnitt or ziel["abschnitt"] or "Allgemein"
+            bid = baustein(con, ziel["id"], abschnitt, text) if text else None
+            name = {"uebung": "Alarmübung", "doku": "Doku"}.get(ziel["art"], "Einsatz")
+            if neu_angelegt:
+                meldung = f"Neue {name} angelegt: {ziel['titel']}" if ziel["art"] != "einsatz" \
+                    else f"Neuer Einsatz angelegt: {ziel['titel']}"
+            else:
+                meldung = f"Gespeichert in {ziel['titel']} · {abschnitt}"
+            ergebnis = {"art": ziel["art"], "abschnitt": abschnitt, "neu_angelegt": neu_angelegt, "meldung": meldung}
+    if bid:
+        ereignisse.melden({"typ": "baustein", "id": bid, "einsatz_id": ziel["id"]})
+    else:
+        ereignisse.melden({"typ": "einsatz", "einsatz_id": ziel["id"]})
+    log.info("Kurzbefehl-Diktat art=%s einsatz=%s von=%s", ergebnis["art"], ziel["id"], wer)
+    return {"ok": True, "einsatz_id": ziel["id"], "einsatz": ziel["titel"], **ergebnis}
 
 
 # ---------- Status und Ereignisse ----------

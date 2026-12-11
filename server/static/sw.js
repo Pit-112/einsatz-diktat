@@ -1,6 +1,6 @@
 // Einsatz-Diktat (Server) – Offline-Cache nur für die eigenen App-Dateien. Bei Änderungen VERSION erhöhen.
-const VERSION = "s5";
-const DATEIEN = ["./", "index.html", "app.js", "app.css", "manifest.json", "icon-180.png", "icon-512.png", "logo.svg"];
+const VERSION = "s6";
+const DATEIEN = ["./", "index.html", "app.js", "app.css", "manifest.json", "icon-180.png", "icon-512.png", "logo.svg", "anleitung.html", "anleitung.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(DATEIEN)));
