@@ -83,3 +83,13 @@ def test_aufgaben(angemeldet, watch):
     s = c.post("/api/schluessel", json={}).json()
     r = c.post("/api/kurzbefehl", json={"text": "Aufgabe"}, headers={"Authorization": "Bearer " + s["schluessel"]})
     assert r.status_code == 422
+
+
+def test_schluessel_statt_text_wird_abgelehnt(angemeldet):
+    c = angemeldet
+    s = c.post("/api/schluessel", json={}).json()
+    kopf = {"Authorization": "Bearer " + s["schluessel"]}
+    for falsch in ("Bearer " + s["schluessel"], s["schluessel"]):
+        r = c.post("/api/kurzbefehl", json={"text": falsch}, headers=kopf)
+        assert r.status_code == 422 and "Diktierter Text" in r.json()["meldung"]
+    assert c.get("/api/einsaetze").json() == []  # nichts angelegt

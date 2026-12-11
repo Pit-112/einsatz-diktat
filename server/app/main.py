@@ -650,6 +650,9 @@ STICHWOERTER = [
 ]
 
 
+SCHLUESSEL_IM_TEXT = re.compile(r"(?:^|\s)(?:bearer\s+)?ed_[A-Za-z0-9_-]{20,}", re.IGNORECASE)
+
+
 def stichwort_erkennen(text: str) -> tuple[str | None, str]:
     """„Alarmübung Räumung Halle 3“ → ("uebung", "Räumung Halle 3")."""
     for art, muster in STICHWOERTER:
@@ -707,6 +710,12 @@ def kurzbefehl(daten: KurzbefehlDiktat, request: Request):
         log.warning("KURZBEFEHL ABGELEHNT ip=%s", ip)
         raise HTTPException(status_code=401, detail="Schlüssel ungültig oder widerrufen")
 
+    # Häufiger Einrichtungsfehler: im JSON-Feld „text“ steht der Schlüssel statt der Variable „Diktierter Text“
+    if SCHLUESSEL_IM_TEXT.search(daten.text):
+        log.warning("KURZBEFEHL: Schlüssel statt Text gesendet von=%s", wer)
+        hinweis = ("Falsch eingerichtet: Im Feld „text“ steht der Schlüssel. Im Kurzbefehl unter „Haupttext anfordern“ "
+                   "rechts die Variable „Diktierter Text“ wählen. Nichts gespeichert.")
+        return JSONResponse({"ok": False, "detail": hinweis, "meldung": hinweis}, status_code=422)
     art, text = stichwort_erkennen(daten.text)
     if art is None and daten.neu:
         art = "einsatz"
