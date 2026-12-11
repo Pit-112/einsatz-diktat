@@ -1,0 +1,9 @@
+[Unit]
+Description=Einsatz-Diktat: Update-Auftrag aus der App überwachen
+
+[Path]
+PathExists=/opt/einsatz-diktat/data/update/auftrag
+Unit=einsatz-diktat-updater.service
+
+[Install]
+WantedBy=multi-user.target

@@ -18,6 +18,7 @@
 <!-- ===================== ANSICHT: ANMELDUNG ===================== -->
 <section id="ansicht-login" class="versteckt">
   <header>
+    <img class="logo" src="logo.svg" alt="" width="40" height="40">
     <div class="titel">
       <h1>Einsatz-Diktat</h1>
       <div class="sub">Anmeldung</div>
@@ -38,16 +39,26 @@
 <!-- ===================== ANSICHT: EINSATZLISTE ===================== -->
 <section id="ansicht-liste" class="versteckt">
   <header>
+    <img class="logo" src="logo.svg" alt="" width="40" height="40">
     <div class="titel">
       <h1>Einsätze</h1>
       <div class="sub" id="listeSub">Einsatz-Diktat · Daten auf dem Server</div>
     </div>
   </header>
   <main>
-    <button class="btn primaer gross" id="neuerEinsatz" type="button">+ Neuer Einsatz</button>
+    <button class="btn primaer riesig" id="neuerEinsatz" type="button">+ Neuer Einsatz</button>
     <div id="ausstehendHinweis" class="warnung versteckt"></div>
-    <h2>Alle Einsätze <span id="einsatzAnzahl"></span></h2>
+    <h2>Letzte Einsätze</h2>
     <div id="einsatzListe"></div>
+    <div id="einsatzArchivBereich" class="versteckt">
+      <h2>Ältere Einsätze <span id="einsatzArchivAnzahl"></span></h2>
+      <div id="einsatzArchiv" class="archiv"></div>
+    </div>
+
+    <button class="doku-kachel" id="zurDoku" type="button">
+      <span class="dk-titel">Doku-Bereich ›</span>
+      <span class="dk-text">Wissen einsprechen und als Textblöcke für Copilot / Wissensdatenbank sammeln</span>
+    </button>
 
     <h2>Spracherkennung</h2>
     <div id="serverstatus" class="hinweis" style="margin-top:0">Verbinde mit dem Server …</div>
@@ -59,7 +70,32 @@
     <p class="hinweis">
       Die Aufnahme wird an den eigenen Server geschickt und dort mit einem deutschen Whisper-Modell umgewandelt.
       Einsätze liegen auf dem Server und sind auf iPhone und PC gleich. Ist der Server nicht erreichbar,
-      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S2</span>
+      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S3</span>
+    </p>
+  </main>
+</section>
+
+<!-- ===================== ANSICHT: DOKU-LISTE ===================== -->
+<section id="ansicht-dokuliste" class="versteckt doku">
+  <header>
+    <button class="kopfknopf" id="dokuZurueck" type="button">‹ Einsätze</button>
+    <div class="titel">
+      <h1>Doku-Bereich</h1>
+      <div class="sub">Textblöcke für Copilot und Wissensdatenbank</div>
+    </div>
+    <img class="logo" src="logo.svg" alt="" width="40" height="40">
+  </header>
+  <main>
+    <button class="btn primaer riesig" id="neueDoku" type="button">+ Neue Doku</button>
+    <h2>Letzte Dokus</h2>
+    <div id="dokuListe"></div>
+    <div id="dokuArchivBereich" class="versteckt">
+      <h2>Ältere Dokus <span id="dokuArchivAnzahl"></span></h2>
+      <div id="dokuArchiv" class="archiv"></div>
+    </div>
+    <p class="hinweis">
+      Hier zählt nur der Inhalt: Jede Aufnahme wird zu einem Textblock, ohne Abschnitte und Uhrzeiten.
+      „Für KI kopieren“ übergibt alle Blöcke mit einer Anweisung an Copilot oder eine andere KI.
     </p>
   </main>
 </section>
@@ -110,6 +146,15 @@
     </div>
 
     <div id="adminBereich" class="versteckt">
+      <h2>App-Update</h2>
+      <div id="updateStand" class="hinweis" style="margin-top:0">Version wird gelesen …</div>
+      <div id="updateInfo"></div>
+      <div class="reihe">
+        <button class="btn" id="updateSuchen" type="button">Nach Updates suchen</button>
+        <button class="btn primaer versteckt" id="updateStarten" type="button">Jetzt aktualisieren</button>
+      </div>
+      <pre id="updateProtokoll" class="protokoll versteckt"></pre>
+
       <h2>Neuer Benutzer</h2>
       <form id="benutzerForm" class="formular">
         <label for="benutzerName">Benutzername</label>
@@ -135,13 +180,17 @@
   <header>
     <button class="kopfknopf" id="zurueck" type="button">‹ Einsätze</button>
     <div class="titel">
-      <h1 id="einsatzTitel">Einsatz</h1>
       <div class="sub" id="einsatzSub"></div>
+      <h1 id="einsatzTitel">Einsatz</h1>
     </div>
+    <img class="logo" src="logo.svg" alt="" width="40" height="40">
   </header>
   <main>
-    <h2 style="margin-top:6px">Abschnitt</h2>
-    <div class="chips" id="abschnitte"></div>
+    <div id="abschnittBereich">
+      <h2 style="margin-top:6px">Abschnitt</h2>
+      <div class="ablauf" id="ablauf"></div>
+      <div class="chips" id="abschnitte"></div>
+    </div>
 
     <div class="mic-wrap">
       <button id="mic" type="button">Diktieren</button>
@@ -155,20 +204,22 @@
       <div class="reihe"><button class="btn" id="hinzufuegen" type="button">Baustein speichern</button></div>
     </details>
 
+    <div class="reihe aktionen">
+      <button class="btn" id="umbenennen" type="button">Umbenennen</button>
+      <button class="btn primaer" id="kopieren" type="button">Für Copilot kopieren</button>
+    </div>
+
     <h2>Verlauf <span id="anzahl"></span> · neueste oben</h2>
     <div id="verlauf"></div>
 
-    <h2>Übergabe</h2>
-    <div class="reihe">
-      <button class="btn primaer" id="kopieren" type="button">Für Copilot kopieren</button>
-      <button class="btn" id="teilen" type="button">Teilen</button>
-    </div>
-    <div class="reihe">
-      <button class="btn" id="datei" type="button">Als .txt sichern</button>
-      <button class="btn" id="umbenennen" type="button">Umbenennen</button>
-    </div>
-    <div class="reihe">
-      <button class="btn" id="einsatzLoeschen" type="button">Einsatz löschen</button>
+    <div class="unten">
+      <div class="reihe">
+        <button class="btn" id="teilen" type="button">Teilen</button>
+        <button class="btn" id="datei" type="button">Als .txt sichern</button>
+      </div>
+      <div class="reihe">
+        <button class="btn" id="einsatzLoeschen" type="button">Einsatz löschen</button>
+      </div>
     </div>
   </main>
 </section>

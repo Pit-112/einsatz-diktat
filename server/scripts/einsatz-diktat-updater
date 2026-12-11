@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Führt ein in der App angefordertes Update aus (gestartet von einsatz-diktat-updater.path, läuft als root).
+# Schreibt Fortschritt nach status.json und die Ausgabe nach protokoll.txt im Update-Ordner.
+set -uo pipefail
+ORDNER=/opt/einsatz-diktat/data/update
+NUTZER=einsatz-diktat
+[[ -f "$ORDNER/auftrag" ]] || exit 0
+VON=$(sed -n 's/.*"von": *"\([^"]*\)".*/\1/p' "$ORDNER/auftrag" | tr -cd '[:alnum:] ._-' | head -c 64)
+rm -f "$ORDNER/auftrag"
+
+jetzt() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+status() {  # zustand [ende]
+  local alt neu
+  alt=$(cat "$ORDNER/.alt" 2>/dev/null || true)
+  neu=$(git -C /opt/app-src rev-parse --short HEAD 2>/dev/null || true)
+  printf '{"zustand":"%s","von":"%s","start":"%s","ende":"%s","alt":"%s","neu":"%s"}\n' \
+    "$1" "$VON" "$START" "${2:-}" "$alt" "$neu" > "$ORDNER/status.json.tmp"
+  mv "$ORDNER/status.json.tmp" "$ORDNER/status.json"
+  chown "$NUTZER:$NUTZER" "$ORDNER/status.json"
+}
+
+START=$(jetzt)
+git -C /opt/app-src rev-parse --short HEAD > "$ORDNER/.alt" 2>/dev/null || true
+: > "$ORDNER/protokoll.txt"; chown "$NUTZER:$NUTZER" "$ORDNER/protokoll.txt"
+status laeuft
+if /usr/local/bin/einsatz-diktat-update >> "$ORDNER/protokoll.txt" 2>&1; then
+  status fertig "$(jetzt)"
+else
+  echo "Update fehlgeschlagen (Backup liegt in /opt/backups)" >> "$ORDNER/protokoll.txt"
+  status fehler "$(jetzt)"
+fi

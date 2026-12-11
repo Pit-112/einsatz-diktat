@@ -17,7 +17,7 @@ apt-get install -yq --no-install-recommends \
 
 echo "== Benutzer und Ordner"
 id "$NUTZER" >/dev/null 2>&1 || useradd --system --home-dir "$BASIS" --shell /usr/sbin/nologin "$NUTZER"
-mkdir -p "$BASIS/data/audio" "$BASIS/models" /opt/backups /etc/einsatz-diktat
+mkdir -p "$BASIS/data/audio" "$BASIS/data/update" "$BASIS/models" /opt/backups /etc/einsatz-diktat
 [[ -f "$BASIS/data/fachbegriffe.txt" ]] || cp "$SRC/fachbegriffe.txt" "$BASIS/data/fachbegriffe.txt"
 
 if [[ ! -f "$KONF" ]]; then
@@ -58,12 +58,12 @@ for f in "$SRC"/scripts/einsatz-diktat-*; do
   install -m 755 "$f" /usr/local/bin/
   ln -sf "/usr/local/bin/$(basename "$f")" /usr/sbin/
 done
-install -m 644 "$SRC"/systemd/*.service "$SRC"/systemd/*.timer /etc/systemd/system/
+install -m 644 "$SRC"/systemd/*.service "$SRC"/systemd/*.timer "$SRC"/systemd/*.path /etc/systemd/system/
 chown -R "$NUTZER:$NUTZER" "$BASIS/data" "$BASIS/models"
 chmod 750 "$BASIS/data"
 systemctl daemon-reload
-systemctl enable -q einsatz-diktat.service einsatz-diktat-backup.timer
-systemctl start einsatz-diktat-backup.timer
+systemctl enable -q einsatz-diktat.service einsatz-diktat-backup.timer einsatz-diktat-updater.path
+systemctl start einsatz-diktat-backup.timer einsatz-diktat-updater.path
 
 echo "== Sprachmodell"
 # shellcheck disable=SC1090

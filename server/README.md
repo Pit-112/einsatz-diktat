@@ -21,10 +21,12 @@ iPhone (Safari, PWA) ──HTTPS──► FRITZ!Box ─► UniFi-Gateway ─► 
 | `app/erkennung.py` | Modell laden/entladen, Warteschlange (immer nur eine Umwandlung gleichzeitig) |
 | `app/auth.py` | argon2-Passwort-Hash, Sitzungen (30 Tage), Begrenzung der Login-Versuche |
 | `app/benchmark.py` | Lastmessung (`einsatz-diktat-benchmark`) |
-| `static/` | Frontend (PWA): Einsätze, Diktat, Verlauf, Übergabe |
+| `app/update.py` | Update aus der App: Version mit GitHub vergleichen, Auftrag für den Updater ablegen |
+| `static/` | Frontend (PWA): Einsätze (rot), Doku-Bereich (blau), Diktat, Verlauf, Übergabe, Einstellungen |
+| `werkzeuge/icon_erzeugen.py` | erzeugt App-Symbol und Banner-Logo (Mikrofon mit Flammen) als SVG/PNG |
 | `install-proxmox.sh` | legt auf dem Proxmox-Host den Container an und installiert alles |
 | `scripts/` | `setup-container.sh` und die Befehle `einsatz-diktat-*` |
-| `systemd/` | Dienst und täglicher Backup-Timer |
+| `systemd/` | Dienst, täglicher Backup-Timer, Updater (`einsatz-diktat-updater.path/.service`) |
 | `fachbegriffe.txt` | Vorlage für die Fachbegriff-Liste |
 | `tests/` | pytest (API, Login-Schutz, Upload) und Test mit echtem Modell |
 
@@ -98,6 +100,22 @@ Aufnahmen, die nicht hochgeladen werden können, bleiben auf dem iPhone und werd
 | `einsatz-diktat-modell <id>` | weiteres Modell laden und umschalten |
 | `einsatz-diktat-benchmark [--vergleich]` | Lastmessung, siehe unten |
 | `systemctl status einsatz-diktat`, `journalctl -u einsatz-diktat -f` | Dienst und Protokoll |
+
+### Update aus der App
+
+Administratoren finden unter **Einstellungen → App-Update** die installierte Version, „Nach Updates suchen“
+(Vergleich mit GitHub, Liste der neuen Änderungen) und „Jetzt aktualisieren“. Technik wie bei der Zeiterfassung:
+Der Dienst (ohne Root-Rechte) legt nur `/opt/einsatz-diktat/data/update/auftrag` ab; `einsatz-diktat-updater.path`
+(root) startet `einsatz-diktat-updater`, der `einsatz-diktat-update` ausführt (Backup, Code, Neustart) und
+Fortschritt nach `status.json` / `protokoll.txt` schreibt. Die App lädt danach von selbst neu.
+
+### Bereiche
+
+- **Einsätze** (rot): Startseite mit den letzten 5 Einsätzen, ältere in einer scrollbaren Liste. Abschnitte im
+  Ablauf Alarmierung → Lage → Maßnahmen, darunter Allgemein, Stoffe/Messungen, Personen, Schäden/Umwelt, Übergabe,
+  Ansprechpartner. „Für Copilot kopieren“ überträgt Datum, Uhrzeit, Abschnitt und Text.
+- **Doku-Bereich** (blau): gleiche Spracheingabe, aber nur Textblöcke ohne Abschnitt und Uhrzeit. „Für KI kopieren“
+  übergibt die Blöcke mit einer Anweisung für einen Wissensdatenbank-Eintrag. Technisch Einsätze mit `art = doku`.
 
 Konfiguration: `/etc/einsatz-diktat/config.env` (danach `systemctl restart einsatz-diktat`).
 Fachbegriffe: `/opt/einsatz-diktat/data/fachbegriffe.txt`, eine Zeile je Begriff, wirkt ohne Neustart.

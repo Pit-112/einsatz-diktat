@@ -1,0 +1,8 @@
+[Unit]
+Description=Einsatz-Diktat: Update ausführen (Backup, Code aus GitHub, Neustart)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/einsatz-diktat-updater
+Nice=10
+TimeoutStartSec=30min

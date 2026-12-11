@@ -12,13 +12,15 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, config, db
+from . import auth, config, db, update
 from .erkennung import Erkenner, Warteschlange, audio_dauer
 
 log = logging.getLogger("einsatz-diktat")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe"]
+ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt",
+              "Übergabe", "Ansprechpartner"]
+ARTEN = ("einsatz", "doku")
 ERLAUBTE_TYPEN = {
     "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/aac": ".m4a",
     "audio/webm": ".webm",
@@ -352,6 +354,7 @@ class EinsatzNeu(BaseModel):
     titel: str | None = Field(default=None, max_length=200)
     start: str | None = None
     abschnitt: str | None = None
+    art: str = "einsatz"  # "einsatz" (Einsatzbericht) oder "doku" (Doku-Bereich)
 
 
 class EinsatzAenderung(BaseModel):
@@ -360,29 +363,33 @@ class EinsatzAenderung(BaseModel):
 
 
 @app.get("/api/einsaetze")
-def einsaetze_liste(_: str = Depends(angemeldet)):
+def einsaetze_liste(art: str = "einsatz", _: str = Depends(angemeldet)):
+    if art not in ARTEN:
+        raise HTTPException(status_code=422, detail="Unbekannte Art")
     with db.verbindung() as con:
         zeilen = con.execute(
             """SELECT e.*,
                  (SELECT COUNT(*) FROM bausteine b WHERE b.einsatz_id=e.id) AS anzahl,
                  (SELECT b.text FROM bausteine b WHERE b.einsatz_id=e.id AND b.status='fertig' AND b.text<>''
                     ORDER BY b.zeit DESC, b.id DESC LIMIT 1) AS letzter_text
-               FROM einsaetze e ORDER BY e.start DESC, e.id DESC"""
+               FROM einsaetze e WHERE e.art=? ORDER BY e.start DESC, e.id DESC""", (art,)
         ).fetchall()
     return [dict(z) for z in zeilen]
 
 
 @app.post("/api/einsaetze", status_code=201)
 def einsatz_anlegen(daten: EinsatzNeu, _: str = Depends(angemeldet)):
+    if daten.art not in ARTEN:
+        raise HTTPException(status_code=422, detail="Unbekannte Art")
     start = _zeit(daten.start)
     titel = (daten.titel or "").strip()
     if not titel:
         lokal = datetime.fromisoformat(start).astimezone()
-        titel = "Einsatz " + lokal.strftime("%d.%m.%Y %H:%M")
+        titel = ("Doku " if daten.art == "doku" else "Einsatz ") + lokal.strftime("%d.%m.%Y %H:%M")
     with db.verbindung() as con:
         cur = con.execute(
-            "INSERT INTO einsaetze(titel, start, abschnitt, erstellt, geaendert) VALUES (?,?,?,?,?)",
-            (titel, start, _abschnitt(daten.abschnitt), db.jetzt(), db.jetzt()),
+            "INSERT INTO einsaetze(titel, start, abschnitt, erstellt, geaendert, art) VALUES (?,?,?,?,?,?)",
+            (titel, start, _abschnitt(daten.abschnitt), db.jetzt(), db.jetzt(), daten.art),
         )
         e = _einsatz_holen(con, cur.lastrowid)
     e["bausteine"] = []
@@ -557,6 +564,27 @@ def baustein_neu(bid: int, _: str = Depends(angemeldet)):
 
 
 # ---------- Status und Ereignisse ----------
+
+# ---------- Update (nur Admins) ----------
+
+@app.get("/api/admin/update")
+async def update_pruefen(_: str = Depends(admin)):
+    return await asyncio.to_thread(update.pruefen)
+
+
+@app.post("/api/admin/update", status_code=202)
+def update_starten(wer: str = Depends(admin)):
+    if update.zustand()["zustand"] in ("wartet", "laeuft"):
+        raise HTTPException(status_code=409, detail="Ein Update läuft bereits")
+    update.auftrag_ablegen(wer)
+    log.info("Update angefordert von=%s", wer)
+    return update.zustand()
+
+
+@app.get("/api/admin/update/zustand")
+def update_zustand(_: str = Depends(admin)):
+    return {**update.zustand(), "version": config.VERSION, "commit": update.lokal()["commit"]}
+
 
 @app.get("/api/status")
 def status(_: str = Depends(angemeldet)):

@@ -2,11 +2,14 @@
 (function () {
   "use strict";
 
-  var VERSION = "S2";
-  var ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe"];
+  var VERSION = "S3";
+  var ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe", "Ansprechpartner"];
+  var ABLAUF = ["Alarmierung", "Lage", "Maßnahmen"];        // oben, mit Pfeilen
+  var UEBRIGE = ABSCHNITTE.filter(function (a) { return ABLAUF.indexOf(a) < 0; });
   var ZULETZT_KEY = "einsatzDiktat.server.zuletzt";
 
-  var liste = [];          // Einsätze (Übersicht)
+  var liste = [];          // Einsätze bzw. Dokus der aktuellen Übersicht
+  var listenArt = "einsatz"; // welche Übersicht zuletzt gezeigt wurde
   var offen = null;        // geöffneter Einsatz inkl. bausteine
   var ausstehend = [];     // noch nicht hochgeladene Aufnahmen/Texte (IndexedDB)
   var angemeldet = false;
@@ -45,28 +48,43 @@
 
   /* ---------- Ansichten ---------- */
   function zeige(name) {
-    ["login", "passwort", "einstellungen", "liste", "einsatz"].forEach(function (n) { $("ansicht-" + n).classList.toggle("versteckt", n !== name); });
+    ["login", "passwort", "einstellungen", "liste", "dokuliste", "einsatz"].forEach(function (n) { $("ansicht-" + n).classList.toggle("versteckt", n !== name); });
     window.scrollTo(0, 0);
+    var blau = name === "dokuliste" || (name === "einsatz" && offen && offen.art === "doku");
+    var meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = blau ? "#1f5fa8" : "#b01e1e";
   }
   function zeigeLogin() {
     angemeldet = false; ich = null; stoppeEreignisse();
     zeige("login"); $("loginPasswort").value = "";
   }
   function zeigeListe() {
-    offen = null; zeige("liste");
+    offen = null; listenArt = "einsatz"; zeige("liste");
     ladeListe(); ladeStatus();
   }
+  function zeigeDokuListe() {
+    offen = null; listenArt = "doku"; zeige("dokuliste");
+    ladeListe();
+  }
+  function zurUebersicht(art) { if (art === "doku") zeigeDokuListe(); else zeigeListe(); }
   function oeffneEinsatz(id) {
-    setzeZuletzt(id);
     return api("GET", "/api/einsaetze/" + id).then(function (e) {
-      offen = e; zeige("einsatz");
+      if (e.art !== "doku") setzeZuletzt(id);
+      offen = e;
+      var doku = e.art === "doku";
+      $("ansicht-einsatz").classList.toggle("doku", doku);
+      $("abschnittBereich").classList.toggle("versteckt", doku);
+      $("zurueck").textContent = doku ? "‹ Doku" : "‹ Einsätze";
+      $("kopieren").textContent = doku ? "Für KI kopieren" : "Für Copilot kopieren";
+      $("einsatzLoeschen").textContent = doku ? "Doku löschen" : "Einsatz löschen";
+      $("mic").textContent = "Diktieren";
+      zeige("einsatz");
       $("live").textContent = ""; $("eingabe").value = "";
       zeichneAbschnitte(); zeichneVerlauf();
       try { history.pushState({ einsatz: id }, "", "#einsatz"); } catch (err) {}
     }, function (err) { toast(err.message); });
   }
   window.addEventListener("popstate", function () {
-    if (!$("ansicht-einsatz").classList.contains("versteckt")) zeigeListe();
+    if (!$("ansicht-einsatz").classList.contains("versteckt")) zurUebersicht(offen && offen.art);
   });
 
   /* ---------- Anmeldung ---------- */
@@ -132,10 +150,79 @@
     $("adminBereich").classList.toggle("versteckt", !(ich && ich.admin));
     $("startPasswortBox").classList.add("versteckt");
     $("benutzerFehler").textContent = "";
-    if (ich && ich.admin) ladeBenutzer();
+    if (ich && ich.admin) { ladeBenutzer(); ladeUpdateZustand(true); }
   }
+
+  /* ---------- App-Update (wie Zeiterfassung/BVD: suchen, dann aktualisieren) ---------- */
+  var updateTimer = null, updateVorher = null;
+  function kurz(c) { return c ? String(c).slice(0, 7) : "?"; }
+  function zeigeStand(z) {
+    $("updateStand").textContent = "Installiert: Version " + (z.version || "?") + " · Stand " + kurz(z.commit) +
+      (z.datum ? " vom " + datum(new Date(z.datum)) : "") + (z.zweig ? " · Zweig " + z.zweig : "");
+  }
+  function zeigeProtokoll(z) {
+    var p = $("updateProtokoll");
+    p.classList.toggle("versteckt", !(z.protokoll && z.protokoll.length));
+    p.textContent = (z.protokoll || []).join("\n");
+  }
+  function ladeUpdateZustand(beimOeffnen) {
+    return api("GET", "/api/admin/update/zustand").then(function (z) {
+      zeigeStand({ version: z.version, commit: z.commit });
+      if (z.zustand === "wartet" || z.zustand === "laeuft") { setzeUpdateInfo("Update läuft … die App lädt danach neu."); zeigeProtokoll(z); starteUpdateAbfrage(); }
+      else if (beimOeffnen && z.zustand === "fehler") { setzeUpdateInfo("Letztes Update ist fehlgeschlagen (" + zeitText(z.ende) + ")."); zeigeProtokoll(z); }
+      return z;
+    }, function () {});
+  }
+  function setzeUpdateInfo(text, liste) {
+    var box = $("updateInfo"); box.innerHTML = "";
+    if (text) { var d = document.createElement("div"); d.className = "warnung"; d.textContent = text; box.appendChild(d); }
+    if (liste && liste.length) {
+      var ul = document.createElement("ul"); ul.className = "aenderungen";
+      liste.forEach(function (a) { var li = document.createElement("li"); li.textContent = a.titel; ul.appendChild(li); });
+      box.appendChild(ul);
+    }
+  }
+  $("updateSuchen").onclick = function () {
+    $("updateSuchen").disabled = true; setzeUpdateInfo("Suche nach Updates …");
+    api("GET", "/api/admin/update").then(function (u) {
+      zeigeStand(u);
+      if (u.fehler) { setzeUpdateInfo(u.fehler); $("updateStarten").classList.add("versteckt"); return; }
+      if (!u.neu) { setzeUpdateInfo("Die App ist aktuell."); $("updateStarten").classList.add("versteckt"); return; }
+      setzeUpdateInfo("Neue Version verfügbar (" + kurz(u.neu) + ")" + (u.aenderungen.length ? ":" : "."), u.aenderungen);
+      $("updateStarten").classList.remove("versteckt");
+    }, function (err) { setzeUpdateInfo(err.message); })
+      .then(function () { $("updateSuchen").disabled = false; });
+  };
+  $("updateStarten").onclick = function () {
+    $("updateStarten").disabled = true;
+    api("GET", "/api/admin/update/zustand").then(function (z) { updateVorher = z.commit; })
+      .then(function () { return api("POST", "/api/admin/update"); })
+      .then(function () {
+        $("updateStarten").classList.add("versteckt");
+        setzeUpdateInfo("Update läuft: Backup, neuer Code, Neustart. Das dauert 1–3 Minuten, die App lädt danach von selbst neu.");
+        starteUpdateAbfrage();
+      }, function (err) { setzeUpdateInfo(err.message); })
+      .then(function () { $("updateStarten").disabled = false; });
+  };
+  function starteUpdateAbfrage() {
+    if (updateTimer) return;
+    updateTimer = setInterval(function () {
+      api("GET", "/api/admin/update/zustand").then(function (z) {
+        zeigeProtokoll(z);
+        if (z.zustand === "fertig" && (!updateVorher || z.commit !== updateVorher)) {
+          stoppeUpdateAbfrage(); setzeUpdateInfo("Update fertig – App wird neu geladen …");
+          setTimeout(function () { location.reload(); }, 1500);
+        } else if (z.zustand === "fertig") {
+          stoppeUpdateAbfrage(); setzeUpdateInfo("Update fertig, es gab keine Änderungen."); zeigeStand(z);
+        } else if (z.zustand === "fehler") {
+          stoppeUpdateAbfrage(); setzeUpdateInfo("Update fehlgeschlagen – die bisherige Version läuft weiter. Protokoll:");
+        }
+      }, function () { /* Server startet gerade neu */ });
+    }, 3000);
+  }
+  function stoppeUpdateAbfrage() { if (updateTimer) { clearInterval(updateTimer); updateTimer = null; } }
   $("einstellungenKnopf").onclick = zeigeEinstellungen;
-  $("einstellungenZurueck").onclick = function () { zeigeListe(); };
+  $("einstellungenZurueck").onclick = function () { stoppeUpdateAbfrage(); zeigeListe(); };
   $("eigenesPasswort").onclick = function () { zeigePasswort(false); };
 
   function ladeBenutzer() {
@@ -215,29 +302,41 @@
       .then(function () { $("benutzerKnopf").disabled = false; });
   };
 
-  /* ---------- Übersicht ---------- */
+  /* ---------- Übersicht: letzte 5, ältere in einer scrollbaren Liste ---------- */
+  var LETZTE = 5;
+  function listenFelder(art) {
+    return art === "doku"
+      ? { letzte: $("dokuListe"), archiv: $("dokuArchiv"), bereich: $("dokuArchivBereich"), anzahl: $("dokuArchivAnzahl"),
+          leer: "Noch keine Dokus. Mit „+ Neue Doku“ beginnen.", eins: " Block", mehr: " Blöcke" }
+      : { letzte: $("einsatzListe"), archiv: $("einsatzArchiv"), bereich: $("einsatzArchivBereich"), anzahl: $("einsatzArchivAnzahl"),
+          leer: "Noch keine Einsätze. Mit „+ Neuer Einsatz“ beginnen.", eins: " Baustein", mehr: " Bausteine" };
+  }
   function ladeListe() {
-    return api("GET", "/api/einsaetze").then(function (l) { liste = l; zeichneEinsatzListe(); },
-      function (err) { if (err.status !== 401) $("einsatzListe").innerHTML = '<div class="leerhinweis">Server nicht erreichbar.</div>'; });
+    var art = listenArt;
+    return api("GET", "/api/einsaetze?art=" + art).then(function (l) { if (art === listenArt) { liste = l; zeichneEinsatzListe(); } },
+      function (err) { if (err.status !== 401) listenFelder(art).letzte.innerHTML = '<div class="leerhinweis">Server nicht erreichbar.</div>'; });
   }
   function zeichneEinsatzListe() {
-    var box = $("einsatzListe"); box.innerHTML = "";
-    $("einsatzAnzahl").textContent = liste.length ? "(" + liste.length + ")" : "";
-    zeichneAusstehendHinweis();
-    if (!liste.length) { box.innerHTML = '<div class="leerhinweis">Noch keine Einsätze. Mit „+ Neuer Einsatz“ beginnen.</div>'; return; }
-    var zl = zuletzt();
-    liste.forEach(function (e) {
+    var f = listenFelder(listenArt);
+    f.letzte.innerHTML = ""; f.archiv.innerHTML = "";
+    if (listenArt === "einsatz") zeichneAusstehendHinweis();
+    f.bereich.classList.toggle("versteckt", liste.length <= LETZTE);
+    f.anzahl.textContent = liste.length > LETZTE ? "(" + (liste.length - LETZTE) + ")" : "";
+    if (!liste.length) { f.letzte.innerHTML = '<div class="leerhinweis">' + f.leer + '</div>'; return; }
+    var zl = listenArt === "einsatz" ? zuletzt() : null;
+    liste.forEach(function (e, i) {
       var b = document.createElement("button"); b.type = "button";
       b.className = "einsatz" + (e.id === zl ? " aktuell" : "");
       var t = document.createElement("div"); t.className = "e-titel"; t.textContent = e.titel;
       var m = document.createElement("div"); m.className = "e-meta";
       var n = e.anzahl + ausstehend.filter(function (a) { return a.einsatzId === e.id; }).length;
-      m.textContent = datum(new Date(e.start)) + " · " + n + (n === 1 ? " Baustein" : " Bausteine") + (e.id === zl ? " · zuletzt geöffnet" : "");
+      m.textContent = datum(new Date(e.start)) + " · " + n + (n === 1 ? f.eins : f.mehr) + (e.id === zl ? " · zuletzt geöffnet" : "");
       var l = document.createElement("div"); l.className = "e-letzt"; l.textContent = e.letzter_text || "–";
       b.appendChild(t); b.appendChild(m); b.appendChild(l);
       b.onclick = function () { oeffneEinsatz(e.id); };
-      box.appendChild(b);
+      (i < LETZTE ? f.letzte : f.archiv).appendChild(b);
     });
+    f.archiv.scrollTop = 0;
   }
   function zeichneAusstehendHinweis() {
     var n = ausstehend.length, el = $("ausstehendHinweis");
@@ -258,20 +357,28 @@
     if (!offen) return;
     $("einsatzTitel").textContent = offen.titel;
     var n = offen.bausteine.length + ausstehendFuer(offen.id).length;
-    $("einsatzSub").textContent = "begonnen " + datum(new Date(offen.start)) + " " + uhrzeit(new Date(offen.start)) + " · " + n + (n === 1 ? " Baustein" : " Bausteine");
+    var doku = offen.art === "doku";
+    $("einsatzSub").textContent = datum(new Date(offen.start)) + " " + uhrzeit(new Date(offen.start)) + " · " + n +
+      (doku ? (n === 1 ? " Block" : " Blöcke") : (n === 1 ? " Baustein" : " Bausteine"));
   }
   function zeichneAbschnitte() {
     if (!offen) return;
-    var box = $("abschnitte"); box.innerHTML = "";
-    ABSCHNITTE.forEach(function (a) {
+    function chip(a) {
       var b = document.createElement("button");
       b.type = "button"; b.className = "chip" + (a === offen.abschnitt ? " aktiv" : ""); b.textContent = a;
       b.onclick = function () {
         offen.abschnitt = a; zeichneAbschnitte();
         api("PATCH", "/api/einsaetze/" + offen.id, { abschnitt: a }).catch(function () {});
       };
-      box.appendChild(b);
+      return b;
+    }
+    var ablauf = $("ablauf"); ablauf.innerHTML = "";
+    ABLAUF.forEach(function (a, i) {
+      if (i) { var p = document.createElement("span"); p.className = "pfeil"; p.textContent = "→"; ablauf.appendChild(p); }
+      ablauf.appendChild(chip(a));
     });
+    var box = $("abschnitte"); box.innerHTML = "";
+    UEBRIGE.forEach(function (a) { box.appendChild(chip(a)); });
   }
   function ausstehendFuer(eid) { return ausstehend.filter(function (a) { return a.einsatzId === eid; }); }
 
@@ -287,7 +394,11 @@
       .concat(ausstehendFuer(offen.id).map(function (a) { return { lokal: a, zeit: a.zeit }; }));
     eintraege.sort(function (x, y) { return new Date(y.zeit) - new Date(x.zeit) || ((y.server && y.server.id) || 0) - ((x.server && x.server.id) || 0); });
     $("anzahl").textContent = eintraege.length ? "(" + eintraege.length + ")" : "";
-    if (!eintraege.length) { box.innerHTML = '<div class="leerhinweis">Noch keine Bausteine. Abschnitt wählen und „Diktieren“ tippen.</div>'; return; }
+    if (!eintraege.length) {
+      box.innerHTML = '<div class="leerhinweis">' + (offen.art === "doku" ? "Noch keine Textblöcke. „Diktieren“ tippen und lossprechen."
+        : "Noch keine Bausteine. Abschnitt wählen und „Diktieren“ tippen.") + '</div>';
+      return;
+    }
     eintraege.forEach(function (x) { box.appendChild(x.server ? serverBaustein(x.server) : lokalerBaustein(x.lokal)); });
     neuesteId = null;
   }
@@ -295,8 +406,12 @@
   function kopfZeile(zeit, abschnitt, zustand, zustandFehler) {
     var kopf = document.createElement("div"); kopf.className = "kopf";
     var links = document.createElement("span");
-    links.appendChild(document.createTextNode(uhrzeit(new Date(zeit)) + " · "));
-    var tag = document.createElement("span"); tag.className = "tag"; tag.textContent = abschnitt; links.appendChild(tag);
+    if (offen && offen.art === "doku") {
+      var tg = document.createElement("span"); tg.className = "tag"; tg.textContent = "Textblock"; links.appendChild(tg);
+    } else {
+      links.appendChild(document.createTextNode(uhrzeit(new Date(zeit)) + " · "));
+      var tag = document.createElement("span"); tag.className = "tag"; tag.textContent = abschnitt; links.appendChild(tag);
+    }
     if (zustand) {
       links.appendChild(document.createTextNode(" "));
       var z = document.createElement("span"); z.className = "zustand" + (zustandFehler ? " fehler" : ""); z.textContent = zustand;
@@ -377,7 +492,7 @@
         var abschnitt = offen.abschnitt; offen = e; offen.abschnitt = abschnitt;
         zeichneVerlauf(); meldeFertigeTexte(e);
       }
-    }, function (err) { if (err.status === 404) { toast("Einsatz wurde gelöscht"); zeigeListe(); } });
+    }, function (err) { if (err.status === 404) { var art = offen && offen.art; toast("Wurde gelöscht"); zurUebersicht(art); } });
   }
   function ladeOffenBald() { clearTimeout(ladeTimer); ladeTimer = setTimeout(ladeOffen, 150); }
 
@@ -590,12 +705,19 @@
 
   /* ---------- Export (gleiches Format wie die bisherige App) ---------- */
   function exportText(e, fuerCopilot) {
-    var zeilen = [];
-    if (fuerCopilot) zeilen.push("Erstelle den Einsatzbericht aus folgenden Diktat-Bausteinen (Uhrzeit = Zeitpunkt des Diktats, Abschnitt = Zuordnung beim Diktieren):", "");
+    var zeilen = [], fertige = e.bausteine.filter(function (b) { return b.status === "fertig" && b.text; });
+    if (e.art === "doku") {
+      if (fuerCopilot) zeilen.push("Verarbeite die folgenden diktierten Textblöcke zu einem gut gegliederten Eintrag für eine Wissensdatenbank " +
+        "(Überschriften, Stichpunkte, Fachbegriffe beibehalten). Erfinde nichts hinzu und markiere Unklares mit [?]:", "");
+      zeilen.push("DOKU: " + e.titel, "");
+      fertige.forEach(function (b, i) { zeilen.push("--- Block " + (i + 1) + " ---", b.text, ""); });
+      return zeilen.join("\n").trim();
+    }
+    if (fuerCopilot) zeilen.push("Erstelle den Einsatzbericht aus folgenden Diktat-Bausteinen (Datum und Uhrzeit = Zeitpunkt des Diktats, Abschnitt = Zuordnung beim Diktieren):", "");
     zeilen.push("EINSATZ-DIKTAT: " + e.titel);
-    e.bausteine.forEach(function (b) {
-      if (b.status !== "fertig" || !b.text) return;
-      zeilen.push("[" + uhrzeit(new Date(b.zeit)) + "] [" + b.abschnitt + "] " + b.text);
+    fertige.forEach(function (b) {
+      var d = new Date(b.zeit);
+      zeilen.push("[" + datum(d) + " " + uhrzeit(d) + "] [" + b.abschnitt + "] " + b.text);
     });
     return zeilen.join("\n");
   }
@@ -610,7 +732,7 @@
   }
   $("kopieren").onclick = function () {
     if (!hatInhalt(offen)) { toast("Keine Bausteine"); return; }
-    kopieren(exportText(offen, true)).then(function () { toast("Kopiert – jetzt im Copilot-Agenten einfügen"); },
+    kopieren(exportText(offen, true)).then(function () { toast(offen.art === "doku" ? "Kopiert – jetzt in Copilot / KI einfügen" : "Kopiert – jetzt im Copilot-Agenten einfügen"); },
                                            function () { toast("Kopieren nicht möglich"); });
   };
   $("teilen").onclick = function () {
@@ -620,7 +742,7 @@
   };
   function dateiname(e) {
     var d = new Date(e.start);
-    return "Einsatz_" + d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()) + "_" + zwei(d.getHours()) + zwei(d.getMinutes()) + ".txt";
+    return (e.art === "doku" ? "Doku_" : "Einsatz_") + d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()) + "_" + zwei(d.getHours()) + zwei(d.getMinutes()) + ".txt";
   }
   $("datei").onclick = function () {
     if (!hatInhalt(offen)) { toast("Keine Bausteine"); return; }
@@ -643,9 +765,17 @@
             function (err) { toast(err.status === 0 ? "Server nicht erreichbar – Einsatz kann nicht angelegt werden" : err.message); });
   };
   $("zurueck").onclick = function () {
+    var art = offen && offen.art;
     if (location.hash === "#einsatz") { try { history.back(); return; } catch (err) {} }
-    zeigeListe();
+    zurUebersicht(art);
   };
+  $("neueDoku").onclick = function () {
+    api("POST", "/api/einsaetze", { start: new Date().toISOString(), art: "doku" })
+      .then(function (e) { toast("Neue Doku angelegt"); return oeffneEinsatz(e.id); },
+            function (err) { toast(err.status === 0 ? "Server nicht erreichbar – Doku kann nicht angelegt werden" : err.message); });
+  };
+  $("zurDoku").onclick = zeigeDokuListe;
+  $("dokuZurueck").onclick = zeigeListe;
   $("umbenennen").onclick = function () {
     if (!offen) return;
     var h = $("einsatzTitel"), e = offen;
@@ -667,14 +797,18 @@
   $("einsatzLoeschen").onclick = function () {
     if (!offen) return;
     if (!loeschBereit) {
-      loeschBereit = true; $("einsatzLoeschen").textContent = "Wirklich ganzen Einsatz löschen?";
-      setTimeout(function () { loeschBereit = false; $("einsatzLoeschen").textContent = "Einsatz löschen"; }, 3500); return;
+      var wort = offen.art === "doku" ? "Doku" : "Einsatz";
+      loeschBereit = true; $("einsatzLoeschen").textContent = offen.art === "doku" ? "Wirklich ganze Doku löschen?" : "Wirklich ganzen Einsatz löschen?";
+      setTimeout(function () { loeschBereit = false; $("einsatzLoeschen").textContent = wort + " löschen"; }, 3500); return;
     }
-    loeschBereit = false; $("einsatzLoeschen").textContent = "Einsatz löschen";
-    var id = offen.id;
+    loeschBereit = false;
+    var id = offen.id, art = offen.art;
+    $("einsatzLoeschen").textContent = (art === "doku" ? "Doku" : "Einsatz") + " löschen";
     api("DELETE", "/api/einsaetze/" + id).then(function () {
       ausstehendFuer(id).forEach(function (a) { ausstehendEntfernen(a.lid); });
-      toast("Einsatz gelöscht"); offen = null; $("zurueck").onclick();
+      toast(art === "doku" ? "Doku gelöscht" : "Einsatz gelöscht"); offen = null;
+      if (location.hash === "#einsatz") { try { history.back(); return; } catch (err) {} }
+      zurUebersicht(art);
     }, function (err) { toast(err.message); });
   };
 

@@ -79,6 +79,9 @@ NACHTRAEGE = {
         # Nur solange der Benutzer sein Start-Passwort noch nicht geändert hat, damit der Admin es weitergeben kann
         "start_passwort": "TEXT",
     },
+    "einsaetze": {
+        "art": "TEXT NOT NULL DEFAULT 'einsatz'",  # einsatz | doku
+    },
 }
 
 
