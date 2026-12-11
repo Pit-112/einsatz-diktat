@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "S3";
+  var VERSION = "S4";
   var ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe", "Ansprechpartner"];
   var ABLAUF = ["Alarmierung", "Lage", "Maßnahmen"];        // oben, mit Pfeilen
   var UEBRIGE = ABSCHNITTE.filter(function (a) { return ABLAUF.indexOf(a) < 0; });

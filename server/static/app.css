@@ -116,10 +116,20 @@ header .titel .sub + h1 { margin-top: 1px; }
 .archiv .einsatz:last-child { margin-bottom: 0; }
 .archiv .einsatz .e-letzt { display: none; }
 
-.doku-kachel { display: block; width: 100%; text-align: left; margin-top: 26px; border: none; border-radius: 14px;
-  padding: 16px; background: #1f5fa8; color: #fff; font: inherit; box-shadow: 0 4px 14px rgba(31,95,168,.3); }
-.doku-kachel .dk-titel { display: block; font-size: 19px; font-weight: 700; }
-.doku-kachel .dk-text { display: block; font-size: 14px; opacity: .9; margin-top: 2px; }
+/* Daumenleiste: „+ Neuer Einsatz“ fest unten, darüber rechts klein der Doku-Bereich */
+.daumenleiste { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--weiss);
+  border-top: 1px solid var(--linie); box-shadow: 0 -4px 14px rgba(0,0,0,.06);
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); }
+.daumenleiste > * { max-width: 608px; margin-left: auto; margin-right: auto; }
+.daumenleiste .doku-kachel { display: block; width: 50%; margin: 0 0 10px auto; text-align: right; border: none;
+  border-radius: 12px; padding: 8px 12px; background: #1f5fa8; color: #fff; font: inherit;
+  box-shadow: 0 3px 10px rgba(31,95,168,.3); }
+@media (min-width: 640px) { .daumenleiste .doku-kachel { margin-right: calc((100% - 608px) / 2); width: 304px; } }
+.doku-kachel .dk-titel { display: block; font-size: 16px; font-weight: 700; }
+.doku-kachel .dk-text { display: block; font-size: 12px; opacity: .9; }
+.daumenleiste .btn.riesig { display: block; }
+#ansicht-liste main { padding-bottom: calc(200px + env(safe-area-inset-bottom)); }
+#ansicht-dokuliste main { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
 
 /* Abschnitte: Ablauf mit Pfeilen (größer), darunter die übrigen */
 .ablauf { display: flex; align-items: center; gap: 3px; margin-bottom: 10px; }

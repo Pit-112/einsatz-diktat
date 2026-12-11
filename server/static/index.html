@@ -46,19 +46,13 @@
     </div>
   </header>
   <main>
-    <button class="btn primaer riesig" id="neuerEinsatz" type="button">+ Neuer Einsatz</button>
     <div id="ausstehendHinweis" class="warnung versteckt"></div>
-    <h2>Letzte Einsätze</h2>
+    <h2 style="margin-top:6px">Letzte Einsätze</h2>
     <div id="einsatzListe"></div>
     <div id="einsatzArchivBereich" class="versteckt">
       <h2>Ältere Einsätze <span id="einsatzArchivAnzahl"></span></h2>
       <div id="einsatzArchiv" class="archiv"></div>
     </div>
-
-    <button class="doku-kachel" id="zurDoku" type="button">
-      <span class="dk-titel">Doku-Bereich ›</span>
-      <span class="dk-text">Wissen einsprechen und als Textblöcke für Copilot / Wissensdatenbank sammeln</span>
-    </button>
 
     <h2>Spracherkennung</h2>
     <div id="serverstatus" class="hinweis" style="margin-top:0">Verbinde mit dem Server …</div>
@@ -70,9 +64,16 @@
     <p class="hinweis">
       Die Aufnahme wird an den eigenen Server geschickt und dort mit einem deutschen Whisper-Modell umgewandelt.
       Einsätze liegen auf dem Server und sind auf iPhone und PC gleich. Ist der Server nicht erreichbar,
-      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S3</span>
+      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S4</span>
     </p>
   </main>
+  <div class="daumenleiste">
+    <button class="doku-kachel" id="zurDoku" type="button">
+      <span class="dk-titel">Doku-Bereich ›</span>
+      <span class="dk-text">Wissen einsprechen</span>
+    </button>
+    <button class="btn primaer riesig" id="neuerEinsatz" type="button">+ Neuer Einsatz</button>
+  </div>
 </section>
 
 <!-- ===================== ANSICHT: DOKU-LISTE ===================== -->
@@ -86,8 +87,7 @@
     <img class="logo" src="logo.svg" alt="" width="40" height="40">
   </header>
   <main>
-    <button class="btn primaer riesig" id="neueDoku" type="button">+ Neue Doku</button>
-    <h2>Letzte Dokus</h2>
+    <h2 style="margin-top:6px">Letzte Dokus</h2>
     <div id="dokuListe"></div>
     <div id="dokuArchivBereich" class="versteckt">
       <h2>Ältere Dokus <span id="dokuArchivAnzahl"></span></h2>
@@ -98,6 +98,9 @@
       „Für KI kopieren“ übergibt alle Blöcke mit einer Anweisung an Copilot oder eine andere KI.
     </p>
   </main>
+  <div class="daumenleiste">
+    <button class="btn primaer riesig" id="neueDoku" type="button">+ Neue Doku</button>
+  </div>
 </section>
 
 <!-- ===================== ANSICHT: PASSWORT ÄNDERN ===================== -->

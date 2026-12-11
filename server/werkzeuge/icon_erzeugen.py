@@ -28,8 +28,9 @@ def mikrofon(farbe, gitter):
   <rect x="196" y="392" width="120" height="22" rx="11" fill="{farbe}"/>'''
 
 def svg(hintergrund=True):
-    aussen = "".join(f'<path d="{p}"/>' for p in flammen(1))
-    innen = "".join(f'<path d="{p}"/>' for p in [flamme(256, 112, 436, 168, -12), flamme(184, 214, 432, 104, -40), flamme(328, 214, 432, 104, 40)])
+    """Mikrofon links der Mitte, eine Flamme rechts daneben (nicht dahinter)."""
+    aussen = " ".join([flamme(376, 140, 412, 120, 16), flamme(336, 236, 410, 74, -30), flamme(412, 250, 410, 66, 26)])
+    innen = " ".join([flamme(372, 238, 406, 68, 6), flamme(346, 300, 404, 40, -14)])
     hg = ('<rect width="512" height="512" fill="url(#hg)"/>' if hintergrund else "")
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
@@ -38,9 +39,9 @@ def svg(hintergrund=True):
     <linearGradient id="fi" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffc400"/><stop offset="1" stop-color="#fff176"/></linearGradient>
   </defs>
   {hg}
-  <g fill="url(#fa)">{aussen}</g>
-  <g fill="url(#fi)">{innen}</g>
-  {mikrofon("#ffffff", "#b01e1e")}
+  <g transform="translate(-52 0)">{mikrofon("#ffffff", "#b01e1e")}</g>
+  <path d="{aussen}" fill="url(#fa)"/>
+  <path d="{innen}" fill="url(#fi)"/>
 </svg>'''
 
 ziel = pathlib.Path(sys.argv[1])
