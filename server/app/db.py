@@ -1,4 +1,4 @@
-"""SQLite-Speicher für Einsätze, Bausteine, Benutzer und Sitzungen."""
+"""SQLite-Speicher für Einsätze, Bausteine, Benutzer, Sitzungen und Kurzbefehl-Schlüssel."""
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -40,6 +40,13 @@ CREATE TABLE IF NOT EXISTS sitzungen (
     ablauf      TEXT NOT NULL,
     erstellt    TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS schluessel (
+    token_hash  TEXT PRIMARY KEY,
+    benutzer    TEXT NOT NULL REFERENCES benutzer(name) ON DELETE CASCADE,
+    name        TEXT NOT NULL,
+    erstellt    TEXT NOT NULL,
+    zuletzt     TEXT
+);
 """
 
 
@@ -78,9 +85,12 @@ NACHTRAEGE = {
         "muss_aendern": "INTEGER NOT NULL DEFAULT 0",
         # Nur solange der Benutzer sein Start-Passwort noch nicht geändert hat, damit der Admin es weitergeben kann
         "start_passwort": "TEXT",
+        # Zuletzt geöffneter Einsatz/Übung: Ziel für Diktate von der Apple Watch (Kurzbefehl)
+        "zuletzt_einsatz": "INTEGER",
     },
     "einsaetze": {
-        "art": "TEXT NOT NULL DEFAULT 'einsatz'",  # einsatz | doku
+        "art": "TEXT NOT NULL DEFAULT 'einsatz'",  # einsatz | doku | uebung
+        "angaben": "TEXT",  # JSON, z. B. Teilnehmerzahlen und Haken der Alarmübung
     },
 }
 

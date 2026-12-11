@@ -180,3 +180,54 @@ class Begrenzer:
     def zuruecksetzen(self) -> None:
         with self._sperre:
             self._ereignisse.clear()
+
+
+# ---------- Schlüssel für Kurzbefehle (Apple Watch) ----------
+# Ein Kurzbefehl kann sich nicht anmelden. Er schickt stattdessen einen eigenen Schlüssel mit,
+# der nur Diktate ablegen darf und jederzeit einzeln widerrufen werden kann.
+
+SCHLUESSEL_PRAEFIX = "ed_"
+
+
+def schluessel_anlegen(benutzer: str, name: str) -> dict:
+    name = (name or "").strip()[:60] or "Apple Watch"
+    token = SCHLUESSEL_PRAEFIX + secrets.token_urlsafe(24)
+    kennung = _token_hash(token)
+    with db.verbindung() as con:
+        con.execute("INSERT INTO schluessel(token_hash, benutzer, name, erstellt) VALUES (?,?,?,?)",
+                    (kennung, benutzer, name, db.jetzt()))
+    return {"id": kennung[:12], "name": name, "schluessel": token}
+
+
+def schluessel_liste(benutzer: str) -> list[dict]:
+    with db.verbindung() as con:
+        zeilen = con.execute("SELECT token_hash, name, erstellt, zuletzt FROM schluessel WHERE benutzer=? "
+                             "ORDER BY erstellt", (benutzer,)).fetchall()
+    return [{"id": r["token_hash"][:12], "name": r["name"], "erstellt": r["erstellt"], "zuletzt": r["zuletzt"]}
+            for r in zeilen]
+
+
+def schluessel_loeschen(benutzer: str, kennung: str) -> bool:
+    if len(kennung) != 12 or not all(c in "0123456789abcdef" for c in kennung):
+        return False
+    with db.verbindung() as con:
+        return con.execute("DELETE FROM schluessel WHERE benutzer=? AND substr(token_hash,1,12)=?",
+                           (benutzer, kennung)).rowcount > 0
+
+
+def schluessel_alle_loeschen(benutzer: str) -> None:
+    with db.verbindung() as con:
+        con.execute("DELETE FROM schluessel WHERE benutzer=?", (benutzer,))
+
+
+def schluessel_pruefen(token: str | None) -> str | None:
+    """Gibt den Benutzer zurück, wenn der Schlüssel gilt und der Benutzer sein Start-Passwort geändert hat."""
+    if not token or not token.startswith(SCHLUESSEL_PRAEFIX) or len(token) > 100:
+        return None
+    kennung = _token_hash(token)
+    with db.verbindung() as con:
+        r = con.execute("SELECT s.benutzer FROM schluessel s JOIN benutzer b ON b.name=s.benutzer "
+                        "WHERE s.token_hash=? AND b.muss_aendern=0", (kennung,)).fetchone()
+        if r:
+            con.execute("UPDATE schluessel SET zuletzt=? WHERE token_hash=?", (db.jetzt(), kennung))
+    return r["benutzer"] if r else None

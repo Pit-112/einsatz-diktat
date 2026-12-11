@@ -147,6 +147,26 @@ cd /opt/app-src/server
 ED_ECHTES_MODELL=1 /opt/einsatz-diktat/venv/bin/python -m pytest -q -s tests/test_echtes_modell.py   # echtes Modell, > 2 min Audio
 ```
 
+## Alarmübung und Apple Watch
+
+**Alarmübung (gelb):** Startseite → „Alarmübung ›“. Diktat wie beim Einsatz (Abschnitte, Uhrzeiten), dazu
+Zähler für firmeninterne Teilnehmer und Kontraktoren sowie Haken für „Sammelplatz vollständig“,
+„Werkschutz vor Ort“ und „Straßen abgesperrt“. Die Angaben stehen in `einsaetze.angaben` (JSON) und
+kommen mit in „Für Copilot kopieren“ und die .txt-Datei.
+
+**Apple Watch über einen Kurzbefehl:** Einstellungen → „Schlüssel für Apple Watch erzeugen“. Die App zeigt
+den Schlüssel einmal an und erklärt die Einrichtung des Kurzbefehls. Er diktiert per Siri und schickt
+`POST /api/kurzbefehl` mit dem Header `Authorization: Bearer ed_…` und dem JSON `{"text": "…"}`
+(optional `"neu": true` für einen neuen Einsatz, `"abschnitt": "Lage"`).
+
+- **Ziel:** der zuletzt in der App geöffnete Einsatz bzw. die Alarmübung, wenn sie in den letzten
+  12 Stunden geändert wurde. Sonst wird ein neuer Einsatz angelegt.
+- **Abschnitt:** Beginnt das Diktat mit einem Abschnitt („Lage: …“), wird er übernommen.
+- **Was der Schlüssel darf:** nur Diktate ablegen, nichts lesen. Er gilt nur für Benutzer, die ihr
+  Start-Passwort geändert haben. Einzeln widerrufbar; „Neues Start-Passwort“ widerruft alle Schlüssel
+  dieses Benutzers.
+- **Spracherkennung:** übernimmt bei diesem Weg Apple (Siri), nicht das Whisper-Modell auf dem NUC.
+
 ## Erkennung
 
 - Standardmodell `jimmymeister/whisper-large-v3-turbo-german-ct2` (CTranslate2-Fassung von

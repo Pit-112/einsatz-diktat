@@ -64,14 +64,20 @@
     <p class="hinweis">
       Die Aufnahme wird an den eigenen Server geschickt und dort mit einem deutschen Whisper-Modell umgewandelt.
       Einsätze liegen auf dem Server und sind auf iPhone und PC gleich. Ist der Server nicht erreichbar,
-      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S4</span>
+      bleibt die Aufnahme auf dem Gerät und wird später hochgeladen. · Version <span id="version">S5</span>
     </p>
   </main>
   <div class="daumenleiste">
-    <button class="doku-kachel" id="zurDoku" type="button">
-      <span class="dk-titel">Doku-Bereich ›</span>
-      <span class="dk-text">Wissen einsprechen</span>
-    </button>
+    <div class="kachelreihe">
+      <button class="kachel uebung-kachel" id="zurUebung" type="button">
+        <span class="dk-titel">Alarmübung ›</span>
+        <span class="dk-text">Übung festhalten</span>
+      </button>
+      <button class="kachel doku-kachel" id="zurDoku" type="button">
+        <span class="dk-titel">Doku-Bereich ›</span>
+        <span class="dk-text">Wissen einsprechen</span>
+      </button>
+    </div>
     <button class="btn primaer riesig" id="neuerEinsatz" type="button">+ Neuer Einsatz</button>
   </div>
 </section>
@@ -100,6 +106,33 @@
   </main>
   <div class="daumenleiste">
     <button class="btn primaer riesig" id="neueDoku" type="button">+ Neue Doku</button>
+  </div>
+</section>
+
+<!-- ===================== ANSICHT: ALARMÜBUNGEN ===================== -->
+<section id="ansicht-uebungsliste" class="versteckt uebung">
+  <header>
+    <button class="kopfknopf" id="uebungZurueck" type="button">‹ Einsätze</button>
+    <div class="titel">
+      <h1>Alarmübungen</h1>
+      <div class="sub">Diktat, Teilnehmer und Kontrollpunkte</div>
+    </div>
+    <img class="logo" src="logo.svg" alt="" width="40" height="40">
+  </header>
+  <main>
+    <h2 style="margin-top:6px">Letzte Übungen</h2>
+    <div id="uebungListe"></div>
+    <div id="uebungArchivBereich" class="versteckt">
+      <h2>Ältere Übungen <span id="uebungArchivAnzahl"></span></h2>
+      <div id="uebungArchiv" class="archiv"></div>
+    </div>
+    <p class="hinweis">
+      Wie ein Einsatz mit Abschnitten und Uhrzeiten, dazu die Zahl der firmeninternen Teilnehmer und der Kontraktoren
+      sowie Haken für Sammelplatz, Werkschutz und Straßensperrung. Alles kommt mit in „Für Copilot kopieren“.
+    </p>
+  </main>
+  <div class="daumenleiste">
+    <button class="btn primaer riesig" id="neueUebung" type="button">+ Neue Alarmübung</button>
   </div>
 </section>
 
@@ -146,6 +179,19 @@
     <h2>Mein Konto</h2>
     <div class="reihe">
       <button class="btn" id="eigenesPasswort" type="button">Passwort ändern</button>
+    </div>
+
+    <h2>Apple Watch / Kurzbefehl</h2>
+    <p class="hinweis" style="margin-top:0">
+      Ein Kurzbefehl auf der Watch diktiert per Siri und legt den Text als Baustein im zuletzt geöffneten
+      Einsatz bzw. der Alarmübung ab (bis 12 Stunden nach der letzten Änderung, sonst wird ein neuer Einsatz angelegt).
+      Beginnt das Diktat mit einem Abschnitt („Lage: …“), wird er übernommen. Dafür braucht der Kurzbefehl einen
+      eigenen Schlüssel, der nur Diktate ablegen darf.
+    </p>
+    <div id="schluesselNeuBox" class="startpasswort versteckt"></div>
+    <div id="schluesselListe"></div>
+    <div class="reihe">
+      <button class="btn" id="schluesselNeu" type="button">Schlüssel für Apple Watch erzeugen</button>
     </div>
 
     <div id="adminBereich" class="versteckt">
@@ -210,6 +256,32 @@
     <div class="reihe aktionen">
       <button class="btn" id="umbenennen" type="button">Umbenennen</button>
       <button class="btn primaer" id="kopieren" type="button">Für Copilot kopieren</button>
+    </div>
+
+    <div id="uebungBereich" class="versteckt">
+      <h2>Übungsdaten</h2>
+      <div class="uebungsdaten">
+        <div class="zaehler">
+          <span class="z-name">Firmeninterne Teilnehmer</span>
+          <div class="z-wahl">
+            <button class="z-knopf" type="button" data-feld="teilnehmer_intern" data-schritt="-1" aria-label="Weniger">−</button>
+            <input id="teilnehmerIntern" class="z-zahl" type="number" inputmode="numeric" min="0" max="9999" placeholder="–">
+            <button class="z-knopf" type="button" data-feld="teilnehmer_intern" data-schritt="1" aria-label="Mehr">+</button>
+          </div>
+        </div>
+        <div class="zaehler">
+          <span class="z-name">Kontraktoren</span>
+          <div class="z-wahl">
+            <button class="z-knopf" type="button" data-feld="teilnehmer_kontraktoren" data-schritt="-1" aria-label="Weniger">−</button>
+            <input id="teilnehmerKontraktoren" class="z-zahl" type="number" inputmode="numeric" min="0" max="9999" placeholder="–">
+            <button class="z-knopf" type="button" data-feld="teilnehmer_kontraktoren" data-schritt="1" aria-label="Mehr">+</button>
+          </div>
+        </div>
+        <div class="z-summe" id="teilnehmerSumme"></div>
+        <label class="haken gross"><input type="checkbox" id="hakenSammelplatz"> Sammelplatz vollständig</label>
+        <label class="haken gross"><input type="checkbox" id="hakenWerkschutz"> Werkschutz vor Ort</label>
+        <label class="haken gross"><input type="checkbox" id="hakenStrassen"> Straßen abgesperrt</label>
+      </div>
     </div>
 
     <h2>Verlauf <span id="anzahl"></span> · neueste oben</h2>

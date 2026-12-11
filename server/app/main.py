@@ -20,7 +20,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt",
               "Übergabe", "Ansprechpartner"]
-ARTEN = ("einsatz", "doku")
+ARTEN = ("einsatz", "doku", "uebung")
+TITEL = {"einsatz": "Einsatz ", "doku": "Doku ", "uebung": "Alarmübung "}
+ZIEL_STUNDEN = 12  # Kurzbefehl: so lange gilt der zuletzt geöffnete Einsatz noch als „laufend“
 ERLAUBTE_TYPEN = {
     "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/aac": ".m4a",
     "audio/webm": ".webm",
@@ -280,6 +282,7 @@ def admin_passwort_zuruecksetzen(name: str, wer: str = Depends(admin)):
         raise HTTPException(status_code=409, detail="Eigenes Passwort bitte über „Passwort ändern“")
     start = auth.start_passwort_erzeugen()
     auth.benutzer_anlegen(name, start, start=True)
+    auth.schluessel_alle_loeschen(name)
     log.info("Start-Passwort neu name=%s von=%s", name, wer)
     return {"name": name, "start_passwort": start}
 
@@ -330,11 +333,20 @@ def _baustein_aus(r) -> dict:
     return d
 
 
+def _einsatz_aus(r) -> dict:
+    d = dict(r)
+    try:
+        d["angaben"] = json.loads(d.get("angaben") or "{}")
+    except ValueError:
+        d["angaben"] = {}
+    return d
+
+
 def _einsatz_holen(con, eid: int) -> dict:
     r = con.execute("SELECT * FROM einsaetze WHERE id=?", (eid,)).fetchone()
     if r is None:
         raise HTTPException(status_code=404, detail="Einsatz nicht gefunden")
-    return dict(r)
+    return _einsatz_aus(r)
 
 
 def _baustein_holen(con, bid: int):
@@ -354,12 +366,22 @@ class EinsatzNeu(BaseModel):
     titel: str | None = Field(default=None, max_length=200)
     start: str | None = None
     abschnitt: str | None = None
-    art: str = "einsatz"  # "einsatz" (Einsatzbericht) oder "doku" (Doku-Bereich)
+    art: str = "einsatz"  # "einsatz" (Einsatzbericht), "doku" (Doku-Bereich) oder "uebung" (Alarmübung)
+
+
+class UebungAngaben(BaseModel):
+    """Feste Angaben einer Alarmübung (zusätzlich zu den Diktaten)."""
+    teilnehmer_intern: int | None = Field(default=None, ge=0, le=9999)
+    teilnehmer_kontraktoren: int | None = Field(default=None, ge=0, le=9999)
+    sammelplatz_vollstaendig: bool = False
+    werkschutz_vor_ort: bool = False
+    strassen_abgesperrt: bool = False
 
 
 class EinsatzAenderung(BaseModel):
     titel: str | None = Field(default=None, max_length=200)
     abschnitt: str | None = None
+    angaben: UebungAngaben | None = None
 
 
 @app.get("/api/einsaetze")
@@ -374,7 +396,7 @@ def einsaetze_liste(art: str = "einsatz", _: str = Depends(angemeldet)):
                     ORDER BY b.zeit DESC, b.id DESC LIMIT 1) AS letzter_text
                FROM einsaetze e WHERE e.art=? ORDER BY e.start DESC, e.id DESC""", (art,)
         ).fetchall()
-    return [dict(z) for z in zeilen]
+    return [_einsatz_aus(z) for z in zeilen]
 
 
 @app.post("/api/einsaetze", status_code=201)
@@ -385,7 +407,7 @@ def einsatz_anlegen(daten: EinsatzNeu, _: str = Depends(angemeldet)):
     titel = (daten.titel or "").strip()
     if not titel:
         lokal = datetime.fromisoformat(start).astimezone()
-        titel = ("Doku " if daten.art == "doku" else "Einsatz ") + lokal.strftime("%d.%m.%Y %H:%M")
+        titel = TITEL[daten.art] + lokal.strftime("%d.%m.%Y %H:%M")
     with db.verbindung() as con:
         cur = con.execute(
             "INSERT INTO einsaetze(titel, start, abschnitt, erstellt, geaendert, art) VALUES (?,?,?,?,?,?)",
@@ -398,9 +420,11 @@ def einsatz_anlegen(daten: EinsatzNeu, _: str = Depends(angemeldet)):
 
 
 @app.get("/api/einsaetze/{eid}")
-def einsatz_lesen(eid: int, _: str = Depends(angemeldet)):
+def einsatz_lesen(eid: int, wer: str = Depends(angemeldet)):
     with db.verbindung() as con:
         e = _einsatz_holen(con, eid)
+        if e["art"] != "doku":  # Ziel für Diktate von der Apple Watch
+            con.execute("UPDATE benutzer SET zuletzt_einsatz=? WHERE name=?", (eid, wer))
         e["bausteine"] = [_baustein_aus(r) for r in con.execute(
             "SELECT * FROM bausteine WHERE einsatz_id=? ORDER BY zeit, id", (eid,))]
     return e
@@ -417,6 +441,9 @@ def einsatz_aendern(eid: int, daten: EinsatzAenderung, _: str = Depends(angemeld
             con.execute("UPDATE einsaetze SET titel=? WHERE id=?", (t, eid))
         if daten.abschnitt is not None:
             con.execute("UPDATE einsaetze SET abschnitt=? WHERE id=?", (_abschnitt(daten.abschnitt), eid))
+        if daten.angaben is not None:
+            con.execute("UPDATE einsaetze SET angaben=? WHERE id=?",
+                        (json.dumps(daten.angaben.model_dump(), ensure_ascii=False), eid))
         _beruehrt(con, eid)
         e = _einsatz_holen(con, eid)
     ereignisse.melden({"typ": "einsatz", "einsatz_id": eid})
@@ -561,6 +588,107 @@ def baustein_neu(bid: int, _: str = Depends(angemeldet)):
     warteschlange.einreihen(bid)
     ereignisse.melden({"typ": "baustein", "id": bid, "einsatz_id": b["einsatz_id"]})
     return b
+
+
+# ---------- Kurzbefehl / Apple Watch ----------
+
+def abschnitt_erkennen(text: str) -> tuple[str | None, str]:
+    """„Lage: Rauch im 2. OG“ → ("Lage", "Rauch im 2. OG"). Gleiche Regel wie in der App."""
+    t = text.strip()
+    klein = t.lower()
+    if klein.startswith("abschnitt "):
+        klein = klein[len("abschnitt "):]
+    for a in ABSCHNITTE:
+        k = a.lower()
+        for v in (k, k.split("/")[0]):
+            if klein.startswith(v):
+                rest = klein[len(v):]
+                if rest == "" or rest[0] in " :,.-":
+                    return a, t[len(t) - len(rest):].lstrip(" :,.-")
+    return None, t
+
+
+class SchluesselNeu(BaseModel):
+    name: str = Field(default="Apple Watch", max_length=60)
+
+
+@app.get("/api/schluessel")
+def schluessel_liste(wer: str = Depends(angemeldet)):
+    return auth.schluessel_liste(wer)
+
+
+@app.post("/api/schluessel", status_code=201)
+def schluessel_anlegen(daten: SchluesselNeu, wer: str = Depends(angemeldet)):
+    if len(auth.schluessel_liste(wer)) >= 10:
+        raise HTTPException(status_code=409, detail="Höchstens 10 Schlüssel – bitte alte widerrufen")
+    s = auth.schluessel_anlegen(wer, daten.name)
+    log.info("Kurzbefehl-Schlüssel angelegt name=%s von=%s", s["name"], wer)
+    return s
+
+
+@app.delete("/api/schluessel/{kennung}", status_code=204)
+def schluessel_widerrufen(kennung: str, wer: str = Depends(angemeldet)):
+    if not auth.schluessel_loeschen(wer, kennung):
+        raise HTTPException(status_code=404, detail="Schlüssel nicht gefunden")
+    log.info("Kurzbefehl-Schlüssel widerrufen von=%s", wer)
+    return Response(status_code=204)
+
+
+class KurzbefehlDiktat(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    abschnitt: str | None = None
+    neu: bool = False  # True: immer einen neuen Einsatz anlegen
+
+
+@app.post("/api/kurzbefehl", status_code=201)
+def kurzbefehl(daten: KurzbefehlDiktat, request: Request):
+    """Diktat von der Apple Watch (Kurzbefehl „Text diktieren“ → POST mit Schlüssel).
+    Ziel: der zuletzt in der App geöffnete Einsatz bzw. die Alarmübung, wenn sie in den letzten
+    12 Stunden bearbeitet wurde, sonst ein neuer Einsatz."""
+    ip = request.client.host if request.client else "?"
+    kopf = request.headers.get("authorization", "")
+    token = kopf[7:].strip() if kopf.lower().startswith("bearer ") else request.headers.get("x-schluessel")
+    wer = auth.schluessel_pruefen(token)
+    if not wer:
+        if not login_begrenzer.erlaubt(ip):
+            raise HTTPException(status_code=429, detail="Zu viele Versuche – bitte eine Minute warten")
+        log.warning("KURZBEFEHL ABGELEHNT ip=%s", ip)
+        raise HTTPException(status_code=401, detail="Schlüssel ungültig oder widerrufen")
+    text = daten.text.strip()
+    abschnitt = daten.abschnitt if daten.abschnitt in ABSCHNITTE else None
+    if abschnitt is None:
+        erkannt, rest = abschnitt_erkennen(text)
+        if erkannt and rest:
+            abschnitt, text = erkannt, rest
+    grenze = (datetime.now(timezone.utc) - timedelta(hours=ZIEL_STUNDEN)).isoformat(timespec="seconds")
+    with db.verbindung() as con:
+        ziel = None
+        if not daten.neu:
+            ziel = con.execute(
+                "SELECT e.* FROM einsaetze e JOIN benutzer b ON b.zuletzt_einsatz=e.id "
+                "WHERE b.name=? AND e.art<>'doku' AND e.geaendert>=?", (wer, grenze)).fetchone()
+        if ziel is None:
+            jetzt = db.jetzt()
+            titel = TITEL["einsatz"] + datetime.now().astimezone().strftime("%d.%m.%Y %H:%M")
+            cur = con.execute(
+                "INSERT INTO einsaetze(titel, start, abschnitt, erstellt, geaendert, art) VALUES (?,?,?,?,?, 'einsatz')",
+                (titel, jetzt, abschnitt or "Allgemein", jetzt, jetzt))
+            con.execute("UPDATE benutzer SET zuletzt_einsatz=? WHERE name=?", (cur.lastrowid, wer))
+            ziel = con.execute("SELECT * FROM einsaetze WHERE id=?", (cur.lastrowid,)).fetchone()
+            neu_angelegt = True
+        else:
+            neu_angelegt = False
+        abschnitt = abschnitt or ziel["abschnitt"] or "Allgemein"
+        cur = con.execute(
+            "INSERT INTO bausteine(einsatz_id, zeit, abschnitt, text, status, fertig_am) VALUES (?,?,?,?, 'fertig', ?)",
+            (ziel["id"], db.jetzt(), abschnitt, text, db.jetzt()))
+        bid = cur.lastrowid
+        _beruehrt(con, ziel["id"])
+    ereignisse.melden({"typ": "baustein", "id": bid, "einsatz_id": ziel["id"]})
+    log.info("Kurzbefehl-Diktat einsatz=%s von=%s", ziel["id"], wer)
+    return {"ok": True, "einsatz_id": ziel["id"], "einsatz": ziel["titel"], "abschnitt": abschnitt,
+            "neu_angelegt": neu_angelegt,
+            "meldung": f"Gespeichert in {ziel['titel']} · {abschnitt}" + (" (neu angelegt)" if neu_angelegt else "")}
 
 
 # ---------- Status und Ereignisse ----------

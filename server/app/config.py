@@ -5,7 +5,7 @@ Adressen, Domains und Pfade stehen nur hier bzw. in der config.env, nie im Code.
 import os
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def _bool(name: str, standard: bool) -> bool:

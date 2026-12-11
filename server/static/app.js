@@ -2,11 +2,18 @@
 (function () {
   "use strict";
 
-  var VERSION = "S4";
+  var VERSION = "S5";
   var ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe", "Ansprechpartner"];
   var ABLAUF = ["Alarmierung", "Lage", "Maßnahmen"];        // oben, mit Pfeilen
   var UEBRIGE = ABSCHNITTE.filter(function (a) { return ABLAUF.indexOf(a) < 0; });
   var ZULETZT_KEY = "einsatzDiktat.server.zuletzt";
+  // Bezeichnungen je Bereich
+  var ART = {
+    einsatz: { zurueck: "‹ Einsätze", kopieren: "Für Copilot kopieren", wort: "Einsatz", farbe: "#b01e1e" },
+    uebung: { zurueck: "‹ Übungen", kopieren: "Für Copilot kopieren", wort: "Übung", farbe: "#f4c20d" },
+    doku: { zurueck: "‹ Doku", kopieren: "Für KI kopieren", wort: "Doku", farbe: "#1f5fa8" }
+  };
+  function artVon(e) { return ART[e && e.art] ? e.art : "einsatz"; }
 
   var liste = [];          // Einsätze bzw. Dokus der aktuellen Übersicht
   var listenArt = "einsatz"; // welche Übersicht zuletzt gezeigt wurde
@@ -48,10 +55,10 @@
 
   /* ---------- Ansichten ---------- */
   function zeige(name) {
-    ["login", "passwort", "einstellungen", "liste", "dokuliste", "einsatz"].forEach(function (n) { $("ansicht-" + n).classList.toggle("versteckt", n !== name); });
+    ["login", "passwort", "einstellungen", "liste", "dokuliste", "uebungsliste", "einsatz"].forEach(function (n) { $("ansicht-" + n).classList.toggle("versteckt", n !== name); });
     window.scrollTo(0, 0);
-    var blau = name === "dokuliste" || (name === "einsatz" && offen && offen.art === "doku");
-    var meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = blau ? "#1f5fa8" : "#b01e1e";
+    var art = name === "dokuliste" ? "doku" : name === "uebungsliste" ? "uebung" : (name === "einsatz" ? artVon(offen) : "einsatz");
+    var meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = ART[art].farbe;
   }
   function zeigeLogin() {
     angemeldet = false; ich = null; stoppeEreignisse();
@@ -65,17 +72,24 @@
     offen = null; listenArt = "doku"; zeige("dokuliste");
     ladeListe();
   }
-  function zurUebersicht(art) { if (art === "doku") zeigeDokuListe(); else zeigeListe(); }
+  function zeigeUebungsListe() {
+    offen = null; listenArt = "uebung"; zeige("uebungsliste");
+    ladeListe();
+  }
+  function zurUebersicht(art) { if (art === "doku") zeigeDokuListe(); else if (art === "uebung") zeigeUebungsListe(); else zeigeListe(); }
   function oeffneEinsatz(id) {
     return api("GET", "/api/einsaetze/" + id).then(function (e) {
       if (e.art !== "doku") setzeZuletzt(id);
       offen = e;
-      var doku = e.art === "doku";
-      $("ansicht-einsatz").classList.toggle("doku", doku);
-      $("abschnittBereich").classList.toggle("versteckt", doku);
-      $("zurueck").textContent = doku ? "‹ Doku" : "‹ Einsätze";
-      $("kopieren").textContent = doku ? "Für KI kopieren" : "Für Copilot kopieren";
-      $("einsatzLoeschen").textContent = doku ? "Doku löschen" : "Einsatz löschen";
+      var art = artVon(e), a = ART[art];
+      $("ansicht-einsatz").classList.toggle("doku", art === "doku");
+      $("ansicht-einsatz").classList.toggle("uebung", art === "uebung");
+      $("abschnittBereich").classList.toggle("versteckt", art === "doku");
+      $("uebungBereich").classList.toggle("versteckt", art !== "uebung");
+      $("zurueck").textContent = a.zurueck;
+      $("kopieren").textContent = a.kopieren;
+      $("einsatzLoeschen").textContent = a.wort + " löschen";
+      if (art === "uebung") zeichneUebung();
       $("mic").textContent = "Diktieren";
       zeige("einsatz");
       $("live").textContent = ""; $("eingabe").value = "";
@@ -150,8 +164,62 @@
     $("adminBereich").classList.toggle("versteckt", !(ich && ich.admin));
     $("startPasswortBox").classList.add("versteckt");
     $("benutzerFehler").textContent = "";
+    $("schluesselNeuBox").classList.add("versteckt");
+    ladeSchluessel();
     if (ich && ich.admin) { ladeBenutzer(); ladeUpdateZustand(true); }
   }
+
+  /* ---------- Schlüssel für den Kurzbefehl (Apple Watch) ---------- */
+  function ladeSchluessel() {
+    return api("GET", "/api/schluessel").then(function (l) {
+      var box = $("schluesselListe"); box.innerHTML = "";
+      l.forEach(function (s) {
+        var k = document.createElement("div"); k.className = "schluessel";
+        var n = document.createElement("div"); n.className = "s-name"; n.textContent = s.name; k.appendChild(n);
+        var m = document.createElement("div"); m.className = "s-meta";
+        m.textContent = "Erzeugt " + zeitText(s.erstellt) + " · zuletzt benutzt: " + zeitText(s.zuletzt); k.appendChild(m);
+        var kn = document.createElement("div"); kn.className = "b-knoepfe";
+        kn.appendChild(sicherKnopf("Widerrufen", function () {
+          api("DELETE", "/api/schluessel/" + s.id).then(function () { toast("Schlüssel widerrufen"); ladeSchluessel(); }, function (err) { toast(err.message); });
+        }));
+        k.appendChild(kn); box.appendChild(k);
+      });
+    }, function () {});
+  }
+  function li(html) { var x = document.createElement("li"); x.innerHTML = html; return x; }
+  function esc(t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
+  $("schluesselNeu").onclick = function () {
+    $("schluesselNeu").disabled = true;
+    api("POST", "/api/schluessel", { name: "Apple Watch" }).then(function (s) {
+      var box = $("schluesselNeuBox"); box.innerHTML = "";
+      var a = document.createElement("div"); a.textContent = "Neuer Schlüssel (wird nur jetzt angezeigt):";
+      var p = document.createElement("div"); p.className = "pw lang"; p.textContent = s.schluessel;
+      box.appendChild(a); box.appendChild(p);
+      var r = document.createElement("div"); r.className = "reihe";
+      var kopie = document.createElement("button"); kopie.type = "button"; kopie.className = "btn"; kopie.textContent = "Schlüssel kopieren";
+      kopie.onclick = function () { kopieren("Bearer " + s.schluessel).then(function () { toast("Kopiert – im Kurzbefehl beim Header „Authorization“ einfügen"); }, function () { toast("Kopieren nicht möglich"); }); };
+      r.appendChild(kopie); box.appendChild(r);
+      var h = document.createElement("div"); h.className = "hinweis"; h.style.marginTop = "10px";
+      h.textContent = "So richtest du den Kurzbefehl auf dem iPhone ein (er erscheint dann automatisch auf der Watch):";
+      box.appendChild(h);
+      var ol = document.createElement("ol"); ol.className = "anleitung";
+      var url = location.origin + "/api/kurzbefehl";
+      [
+        "App <b>Kurzbefehle</b> öffnen → <b>+</b> → Name „Einsatz-Diktat“.",
+        "Aktion <b>Text diktieren</b> hinzufügen (Sprache Deutsch, Beenden: nach Pause).",
+        "Aktion <b>Inhalte von URL abrufen</b>: URL <code>" + esc(url) + "</code>, Methode <b>POST</b>.",
+        "Dort unter <b>Header</b>: Schlüssel <code>Authorization</code>, Wert: den kopierten Text (<code>Bearer ed_…</code>).",
+        "Unter <b>Hauptteil anfordern</b>: <b>JSON</b>, Feld <code>text</code> (Text) = Variable <b>Diktierter Text</b>.",
+        "Aktion <b>Wörterbuchwert abrufen</b>: Schlüssel <code>meldung</code> aus <b>Inhalte von URL</b>, danach <b>Ergebnis anzeigen</b>.",
+        "Im Kurzbefehl unter <b>ⓘ</b> „Auf Apple Watch anzeigen“ einschalten. Auf der Watch als Komplikation „Kurzbefehle“ auf das Zifferblatt legen.",
+        "Für einen neuen Einsatz von der Watch aus: zweiten Kurzbefehl mit zusätzlichem JSON-Feld <code>neu</code> (Boolescher Wert) = an."
+      ].forEach(function (t) { ol.appendChild(li(t)); });
+      box.appendChild(ol);
+      box.classList.remove("versteckt");
+      box.scrollIntoView({ behavior: "smooth", block: "start" });
+      ladeSchluessel();
+    }, function (err) { toast(err.message); }).then(function () { $("schluesselNeu").disabled = false; });
+  };
 
   /* ---------- App-Update (wie Zeiterfassung/BVD: suchen, dann aktualisieren) ---------- */
   var updateTimer = null, updateVorher = null;
@@ -305,6 +373,8 @@
   /* ---------- Übersicht: letzte 5, ältere in einer scrollbaren Liste ---------- */
   var LETZTE = 5;
   function listenFelder(art) {
+    if (art === "uebung") return { letzte: $("uebungListe"), archiv: $("uebungArchiv"), bereich: $("uebungArchivBereich"), anzahl: $("uebungArchivAnzahl"),
+      leer: "Noch keine Alarmübungen. Mit „+ Neue Alarmübung“ beginnen.", eins: " Baustein", mehr: " Bausteine" };
     return art === "doku"
       ? { letzte: $("dokuListe"), archiv: $("dokuArchiv"), bereich: $("dokuArchivBereich"), anzahl: $("dokuArchivAnzahl"),
           leer: "Noch keine Dokus. Mit „+ Neue Doku“ beginnen.", eins: " Block", mehr: " Blöcke" }
@@ -330,7 +400,7 @@
       var t = document.createElement("div"); t.className = "e-titel"; t.textContent = e.titel;
       var m = document.createElement("div"); m.className = "e-meta";
       var n = e.anzahl + ausstehend.filter(function (a) { return a.einsatzId === e.id; }).length;
-      m.textContent = datum(new Date(e.start)) + " · " + n + (n === 1 ? f.eins : f.mehr) + (e.id === zl ? " · zuletzt geöffnet" : "");
+      m.textContent = datum(new Date(e.start)) + " · " + n + (n === 1 ? f.eins : f.mehr) + teilnehmerKurz(e) + (e.id === zl ? " · zuletzt geöffnet" : "");
       var l = document.createElement("div"); l.className = "e-letzt"; l.textContent = e.letzter_text || "–";
       b.appendChild(t); b.appendChild(m); b.appendChild(l);
       b.onclick = function () { oeffneEinsatz(e.id); };
@@ -351,6 +421,65 @@
     }, function (err) { if (err.status !== 401) $("serverstatus").textContent = "Server nicht erreichbar – Aufnahmen werden auf dem Gerät gemerkt."; });
   }
   $("reset").onclick = function () { location.replace(location.pathname); };
+
+  /* ---------- Alarmübung: Teilnehmer und Haken ---------- */
+  var UEBUNG_HAKEN = { sammelplatz_vollstaendig: "hakenSammelplatz", werkschutz_vor_ort: "hakenWerkschutz", strassen_abgesperrt: "hakenStrassen" };
+  var UEBUNG_ZAHLEN = { teilnehmer_intern: "teilnehmerIntern", teilnehmer_kontraktoren: "teilnehmerKontraktoren" };
+  function angabenVon(e) {
+    var a = (e && e.angaben) || {}, r = {};
+    Object.keys(UEBUNG_ZAHLEN).forEach(function (k) { r[k] = typeof a[k] === "number" ? a[k] : null; });
+    Object.keys(UEBUNG_HAKEN).forEach(function (k) { r[k] = !!a[k]; });
+    return r;
+  }
+  function teilnehmerKurz(e) {
+    if (!e || e.art !== "uebung") return "";
+    var a = angabenVon(e);
+    if (a.teilnehmer_intern === null && a.teilnehmer_kontraktoren === null) return "";
+    return " · " + ((a.teilnehmer_intern || 0) + (a.teilnehmer_kontraktoren || 0)) + " Teilnehmer";
+  }
+  function zeichneUebung() {
+    if (!offen) return;
+    var a = angabenVon(offen);
+    Object.keys(UEBUNG_ZAHLEN).forEach(function (k) { var el = $(UEBUNG_ZAHLEN[k]); if (document.activeElement !== el) el.value = a[k] === null ? "" : a[k]; });
+    Object.keys(UEBUNG_HAKEN).forEach(function (k) { $(UEBUNG_HAKEN[k]).checked = a[k]; });
+    var summe = (a.teilnehmer_intern || 0) + (a.teilnehmer_kontraktoren || 0);
+    $("teilnehmerSumme").textContent = (a.teilnehmer_intern === null && a.teilnehmer_kontraktoren === null) ? "" : "Gesamt: " + summe + " Teilnehmer";
+  }
+  var angabenTimer = null;
+  function speichereAngaben(sofort) {
+    if (!offen || offen.art !== "uebung") return;
+    var e = offen;
+    clearTimeout(angabenTimer);
+    angabenTimer = setTimeout(function () {
+      api("PATCH", "/api/einsaetze/" + e.id, { angaben: angabenVon(e) })
+        .then(function (r) { if (offen && offen.id === e.id) { offen.angaben = r.angaben; } }, function (err) { toast("Nicht gespeichert: " + err.message); });
+    }, sofort ? 0 : 500);
+  }
+  function setzeAngabe(k, wert) {
+    if (!offen) return;
+    offen.angaben = angabenVon(offen); offen.angaben[k] = wert;
+    zeichneUebung();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".z-knopf"), function (b) {
+    b.onclick = function () {
+      if (!offen) return;
+      var k = b.getAttribute("data-feld"), alt = angabenVon(offen)[k] || 0;
+      setzeAngabe(k, Math.max(0, Math.min(9999, alt + Number(b.getAttribute("data-schritt")))));
+      speichereAngaben(false);
+    };
+  });
+  Object.keys(UEBUNG_ZAHLEN).forEach(function (k) {
+    var el = $(UEBUNG_ZAHLEN[k]);
+    el.oninput = function () {
+      var t = el.value.trim(), n = t === "" ? null : Math.max(0, Math.min(9999, Math.round(Number(t))));
+      if (t !== "" && isNaN(n)) return;
+      setzeAngabe(k, n); speichereAngaben(false);
+    };
+    el.onblur = function () { zeichneUebung(); };
+  });
+  Object.keys(UEBUNG_HAKEN).forEach(function (k) {
+    $(UEBUNG_HAKEN[k]).onchange = function () { setzeAngabe(k, $(UEBUNG_HAKEN[k]).checked); speichereAngaben(true); };
+  });
 
   /* ---------- Einsatz ---------- */
   function zeichneEinsatzKopf() {
@@ -489,7 +618,8 @@
         var alteIds = {}; offen.bausteine.forEach(function (b) { alteIds[b.id] = true; });
         var neu = e.bausteine.filter(function (b) { return !alteIds[b.id]; });
         if (neu.length) neuesteId = neu[neu.length - 1].id;
-        var abschnitt = offen.abschnitt; offen = e; offen.abschnitt = abschnitt;
+        var abschnitt = offen.abschnitt, angaben = offen.angaben; offen = e; offen.abschnitt = abschnitt;
+        if (angabenTimer) offen.angaben = angaben; else if (offen.art === "uebung") zeichneUebung();
         zeichneVerlauf(); meldeFertigeTexte(e);
       }
     }, function (err) { if (err.status === 404) { var art = offen && offen.art; toast("Wurde gelöscht"); zurUebersicht(art); } });
@@ -713,15 +843,30 @@
       fertige.forEach(function (b, i) { zeilen.push("--- Block " + (i + 1) + " ---", b.text, ""); });
       return zeilen.join("\n").trim();
     }
-    if (fuerCopilot) zeilen.push("Erstelle den Einsatzbericht aus folgenden Diktat-Bausteinen (Datum und Uhrzeit = Zeitpunkt des Diktats, Abschnitt = Zuordnung beim Diktieren):", "");
-    zeilen.push("EINSATZ-DIKTAT: " + e.titel);
+    if (e.art === "uebung") {
+      var a = angabenVon(e);
+      function zahl(n) { return n === null ? "nicht angegeben" : String(n); }
+      function jn(b) { return b ? "ja" : "nein"; }
+      if (fuerCopilot) zeilen.push("Erstelle den Bericht zur Alarmübung aus den folgenden Angaben und Diktat-Bausteinen " +
+        "(Datum und Uhrzeit = Zeitpunkt des Diktats, Abschnitt = Zuordnung beim Diktieren). Bewerte den Ablauf und nenne Verbesserungspunkte:", "");
+      zeilen.push("ALARMÜBUNG: " + e.titel, "Datum: " + datum(new Date(e.start)) + " " + uhrzeit(new Date(e.start)),
+        "Teilnehmer firmenintern: " + zahl(a.teilnehmer_intern),
+        "Teilnehmer Kontraktoren: " + zahl(a.teilnehmer_kontraktoren),
+        "Teilnehmer gesamt: " + ((a.teilnehmer_intern || 0) + (a.teilnehmer_kontraktoren || 0)),
+        "Sammelplatz vollständig: " + jn(a.sammelplatz_vollstaendig),
+        "Werkschutz vor Ort: " + jn(a.werkschutz_vor_ort),
+        "Straßen abgesperrt: " + jn(a.strassen_abgesperrt), "", "Diktat:");
+    } else {
+      if (fuerCopilot) zeilen.push("Erstelle den Einsatzbericht aus folgenden Diktat-Bausteinen (Datum und Uhrzeit = Zeitpunkt des Diktats, Abschnitt = Zuordnung beim Diktieren):", "");
+      zeilen.push("EINSATZ-DIKTAT: " + e.titel);
+    }
     fertige.forEach(function (b) {
       var d = new Date(b.zeit);
       zeilen.push("[" + datum(d) + " " + uhrzeit(d) + "] [" + b.abschnitt + "] " + b.text);
     });
     return zeilen.join("\n");
   }
-  function hatInhalt(e) { return e && e.bausteine.some(function (b) { return b.status === "fertig" && b.text; }); }
+  function hatInhalt(e) { return e && (e.art === "uebung" || e.bausteine.some(function (b) { return b.status === "fertig" && b.text; })); }
   function kopieren(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
     return new Promise(function (ok, fehler) {
@@ -732,7 +877,7 @@
   }
   $("kopieren").onclick = function () {
     if (!hatInhalt(offen)) { toast("Keine Bausteine"); return; }
-    kopieren(exportText(offen, true)).then(function () { toast(offen.art === "doku" ? "Kopiert – jetzt in Copilot / KI einfügen" : "Kopiert – jetzt im Copilot-Agenten einfügen"); },
+    kopieren(exportText(offen, true)).then(function () { toast(offen.art === "doku" ? "Kopiert – jetzt in Copilot / KI einfügen" : "Kopiert – jetzt in Copilot einfügen"); },
                                            function () { toast("Kopieren nicht möglich"); });
   };
   $("teilen").onclick = function () {
@@ -742,7 +887,7 @@
   };
   function dateiname(e) {
     var d = new Date(e.start);
-    return (e.art === "doku" ? "Doku_" : "Einsatz_") + d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()) + "_" + zwei(d.getHours()) + zwei(d.getMinutes()) + ".txt";
+    return ({ doku: "Doku_", uebung: "Alarmuebung_" }[e.art] || "Einsatz_") + d.getFullYear() + "-" + zwei(d.getMonth() + 1) + "-" + zwei(d.getDate()) + "_" + zwei(d.getHours()) + zwei(d.getMinutes()) + ".txt";
   }
   $("datei").onclick = function () {
     if (!hatInhalt(offen)) { toast("Keine Bausteine"); return; }
@@ -775,6 +920,13 @@
             function (err) { toast(err.status === 0 ? "Server nicht erreichbar – Doku kann nicht angelegt werden" : err.message); });
   };
   $("zurDoku").onclick = zeigeDokuListe;
+  $("zurUebung").onclick = zeigeUebungsListe;
+  $("uebungZurueck").onclick = zeigeListe;
+  $("neueUebung").onclick = function () {
+    api("POST", "/api/einsaetze", { start: new Date().toISOString(), art: "uebung" })
+      .then(function (e) { toast("Neue Alarmübung angelegt"); return oeffneEinsatz(e.id); },
+            function (err) { toast(err.status === 0 ? "Server nicht erreichbar – Übung kann nicht angelegt werden" : err.message); });
+  };
   $("dokuZurueck").onclick = zeigeListe;
   $("umbenennen").onclick = function () {
     if (!offen) return;
@@ -797,16 +949,16 @@
   $("einsatzLoeschen").onclick = function () {
     if (!offen) return;
     if (!loeschBereit) {
-      var wort = offen.art === "doku" ? "Doku" : "Einsatz";
-      loeschBereit = true; $("einsatzLoeschen").textContent = offen.art === "doku" ? "Wirklich ganze Doku löschen?" : "Wirklich ganzen Einsatz löschen?";
+      var wort = ART[artVon(offen)].wort;
+      loeschBereit = true; $("einsatzLoeschen").textContent = { doku: "Wirklich ganze Doku löschen?", uebung: "Wirklich ganze Übung löschen?" }[offen.art] || "Wirklich ganzen Einsatz löschen?";
       setTimeout(function () { loeschBereit = false; $("einsatzLoeschen").textContent = wort + " löschen"; }, 3500); return;
     }
     loeschBereit = false;
     var id = offen.id, art = offen.art;
-    $("einsatzLoeschen").textContent = (art === "doku" ? "Doku" : "Einsatz") + " löschen";
+    $("einsatzLoeschen").textContent = ART[artVon(offen)].wort + " löschen";
     api("DELETE", "/api/einsaetze/" + id).then(function () {
       ausstehendFuer(id).forEach(function (a) { ausstehendEntfernen(a.lid); });
-      toast(art === "doku" ? "Doku gelöscht" : "Einsatz gelöscht"); offen = null;
+      toast(ART[artVon({ art: art })].wort + " gelöscht"); offen = null;
       if (location.hash === "#einsatz") { try { history.back(); return; } catch (err) {} }
       zurUebersicht(art);
     }, function (err) { toast(err.message); });
