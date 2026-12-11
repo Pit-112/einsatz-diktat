@@ -224,3 +224,13 @@ label.haken.gross input { width: 26px; height: 26px; accent-color: #c99a00; flex
 .tag { white-space: nowrap; }
 #ansicht-einsatz.aufgaben .kopf { flex-wrap: wrap; row-gap: 0; }
 #ansicht-einsatz.aufgaben .kopf > span:last-child { margin-left: auto; white-space: nowrap; }
+
+/* S7: gemischte Startübersicht, Farbe nach Kategorie */
+.einsatz.kat-einsatz { border-left: 6px solid #b01e1e; }
+.einsatz.kat-uebung  { border-left: 6px solid #f4c20d; }
+.einsatz.kat-doku    { border-left: 6px solid #1f5fa8; }
+.einsatz .kat { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+  border-radius: 5px; padding: 1px 6px; margin-right: 7px; vertical-align: 2px; color: #fff; }
+.kat-einsatz .kat { background: #b01e1e; }
+.kat-uebung .kat  { background: #f4c20d; color: #2b2100; }
+.kat-doku .kat    { background: #1f5fa8; }

@@ -2,17 +2,17 @@
 (function () {
   "use strict";
 
-  var VERSION = "S6";
+  var VERSION = "S7";
   var ABSCHNITTE = ["Allgemein", "Alarmierung", "Lage", "Maßnahmen", "Stoffe/Messungen", "Personen", "Schäden/Umwelt", "Übergabe", "Ansprechpartner"];
   var ABLAUF = ["Alarmierung", "Lage", "Maßnahmen"];        // oben, mit Pfeilen
   var UEBRIGE = ABSCHNITTE.filter(function (a) { return ABLAUF.indexOf(a) < 0; });
   var ZULETZT_KEY = "einsatzDiktat.server.zuletzt";
   // Bezeichnungen je Bereich
   var ART = {
-    einsatz: { zurueck: "‹ Einsätze", kopieren: "Für Copilot kopieren", wort: "Einsatz", farbe: "#b01e1e" },
+    einsatz: { zurueck: "‹ Übersicht", kopieren: "Für Copilot kopieren", wort: "Einsatz", farbe: "#b01e1e" },
     uebung: { zurueck: "‹ Übungen", kopieren: "Für Copilot kopieren", wort: "Übung", farbe: "#f4c20d" },
     doku: { zurueck: "‹ Doku", kopieren: "Für KI kopieren", wort: "Doku", farbe: "#1f5fa8" },
-    aufgaben: { zurueck: "‹ Einsätze", kopieren: "Offene für Copilot kopieren", wort: "Aufgaben", farbe: "#6b3fa0" }
+    aufgaben: { zurueck: "‹ Übersicht", kopieren: "Offene für Copilot kopieren", wort: "Aufgaben", farbe: "#6b3fa0" }
   };
   var WATCH = "⌚ Apple Watch";
   function artVon(e) { return ART[e && e.art] ? e.art : "einsatz"; }
@@ -86,7 +86,11 @@
     offen = null; listenArt = "uebung"; zeige("uebungsliste");
     ladeListe();
   }
-  function zurUebersicht(art) { if (art === "doku") zeigeDokuListe(); else if (art === "uebung") zeigeUebungsListe(); else zeigeListe(); }
+  // Aus der gemischten Startübersicht geöffnet → dorthin zurück, sonst in die Liste der Kategorie.
+  function zurUebersicht(art) {
+    if (listenArt === "einsatz") zeigeListe();
+    else if (art === "doku") zeigeDokuListe(); else if (art === "uebung") zeigeUebungsListe(); else zeigeListe();
+  }
   function oeffneEinsatz(id) {
     return api("GET", "/api/einsaetze/" + id).then(function (e) {
       if (e.art !== "doku") setzeZuletzt(id);
@@ -100,7 +104,7 @@
       $("verlaufTitel").textContent = art === "aufgaben" ? "Aufgaben" : "Verlauf";
       $("verlaufZusatz").textContent = art === "aufgaben" ? " · offene oben" : " · neueste oben";
       $("uebungBereich").classList.toggle("versteckt", art !== "uebung");
-      $("zurueck").textContent = a.zurueck;
+      $("zurueck").textContent = listenArt === "einsatz" ? "‹ Übersicht" : a.zurueck;
       $("kopieren").textContent = a.kopieren;
       $("einsatzLoeschen").textContent = art === "aufgaben" ? "Erledigte Aufgaben löschen" : a.wort + " löschen";
       if (art === "uebung") zeichneUebung();
@@ -380,12 +384,13 @@
       ? { letzte: $("dokuListe"), archiv: $("dokuArchiv"), bereich: $("dokuArchivBereich"), anzahl: $("dokuArchivAnzahl"),
           leer: "Noch keine Dokus. Mit „+ Neue Doku“ beginnen.", eins: " Block", mehr: " Blöcke" }
       : { letzte: $("einsatzListe"), archiv: $("einsatzArchiv"), bereich: $("einsatzArchivBereich"), anzahl: $("einsatzArchivAnzahl"),
-          leer: "Noch keine Einsätze. Mit „+ Neuer Einsatz“ beginnen.", eins: " Baustein", mehr: " Bausteine" };
+          leer: "Noch keine Einträge. Mit „+ Neuer Einsatz“, Alarmübung oder Doku beginnen.", eins: " Baustein", mehr: " Bausteine", gemischt: true };
   }
+  // Startseite: alle Kategorien gemischt, zuletzt bearbeitet oben (Server sortiert nach `aktiv`).
   function ladeListe() {
     var art = listenArt;
     if (art === "einsatz") ladeAufgabenZahl();
-    return api("GET", "/api/einsaetze?art=" + art).then(function (l) { if (art === listenArt) { liste = l; zeichneEinsatzListe(); } },
+    return api("GET", "/api/einsaetze?art=" + (art === "einsatz" ? "alle" : art)).then(function (l) { if (art === listenArt) { liste = l; zeichneEinsatzListe(); } },
       function (err) { if (err.status !== 401) listenFelder(art).letzte.innerHTML = '<div class="leerhinweis">Server nicht erreichbar.</div>'; });
   }
   function zeichneEinsatzListe() {
@@ -397,12 +402,16 @@
     if (!liste.length) { f.letzte.innerHTML = '<div class="leerhinweis">' + f.leer + '</div>'; return; }
     var zl = listenArt === "einsatz" ? zuletzt() : null;
     liste.forEach(function (e, i) {
-      var b = document.createElement("button"); b.type = "button";
-      b.className = "einsatz" + (e.id === zl ? " aktuell" : "");
-      var t = document.createElement("div"); t.className = "e-titel"; t.textContent = e.titel;
+      var art = artVon(e), b = document.createElement("button"); b.type = "button";
+      b.className = "einsatz" + (f.gemischt ? " kat-" + art : "") + (e.id === zl ? " aktuell" : "");
+      var t = document.createElement("div"); t.className = "e-titel";
+      if (f.gemischt) { var k = document.createElement("span"); k.className = "kat"; k.textContent = ART[art].wort; t.appendChild(k); }
+      t.appendChild(document.createTextNode(e.titel));
       var m = document.createElement("div"); m.className = "e-meta";
       var n = e.anzahl + ausstehend.filter(function (a) { return a.einsatzId === e.id; }).length;
-      m.textContent = datum(new Date(e.start)) + " · " + n + (n === 1 ? f.eins : f.mehr) + teilnehmerKurz(e) + (e.quelle === "watch" ? " · " + WATCH : "") + (e.id === zl ? " · zuletzt geöffnet" : "");
+      var eins = art === "doku" ? " Block" : f.eins, mehr = art === "doku" ? " Blöcke" : f.mehr;
+      var akt = new Date(e.aktiv || e.start), zeitText = f.gemischt ? "zuletzt " + datum(akt) + " " + uhrzeit(akt) : datum(new Date(e.start));
+      m.textContent = zeitText + " · " + n + (n === 1 ? eins : mehr) + teilnehmerKurz(e) + (e.quelle === "watch" ? " · " + WATCH : "") + (e.id === zl ? " · zuletzt geöffnet" : "");
       var l = document.createElement("div"); l.className = "e-letzt"; l.textContent = e.letzter_text || "–";
       b.appendChild(t); b.appendChild(m); b.appendChild(l);
       b.onclick = function () { oeffneEinsatz(e.id); };

@@ -388,15 +388,29 @@ class EinsatzAenderung(BaseModel):
 
 @app.get("/api/einsaetze")
 def einsaetze_liste(art: str = "einsatz", _: str = Depends(angemeldet)):
-    if art not in ARTEN:
+    """Übersicht, neueste Aktivität zuerst.
+
+    `aktiv` ist der spätere Zeitpunkt von Beginn und jüngstem Eintrag: Kommt in
+    einem alten Einsatz ein Eintrag dazu, rutscht er wieder nach oben.
+    art=alle liefert Einsätze, Alarmübungen und Dokus gemischt (ohne Aufgaben).
+    """
+    if art == "alle":
+        arten = ARTEN
+    elif art in ARTEN:
+        arten = (art,)
+    else:
         raise HTTPException(status_code=422, detail="Unbekannte Art")
+    platz = ",".join("?" * len(arten))
     with db.verbindung() as con:
         zeilen = con.execute(
-            """SELECT e.*,
-                 (SELECT COUNT(*) FROM bausteine b WHERE b.einsatz_id=e.id) AS anzahl,
-                 (SELECT b.text FROM bausteine b WHERE b.einsatz_id=e.id AND b.status='fertig' AND b.text<>''
-                    ORDER BY b.zeit DESC, b.id DESC LIMIT 1) AS letzter_text
-               FROM einsaetze e WHERE e.art=? ORDER BY e.start DESC, e.id DESC""", (art,)
+            f"""SELECT * FROM (
+                 SELECT e.*,
+                   (SELECT COUNT(*) FROM bausteine b WHERE b.einsatz_id=e.id) AS anzahl,
+                   (SELECT b.text FROM bausteine b WHERE b.einsatz_id=e.id AND b.status='fertig' AND b.text<>''
+                      ORDER BY b.zeit DESC, b.id DESC LIMIT 1) AS letzter_text,
+                   MAX(e.start, COALESCE((SELECT MAX(b.zeit) FROM bausteine b WHERE b.einsatz_id=e.id), e.start)) AS aktiv
+                 FROM einsaetze e WHERE e.art IN ({platz}))
+               ORDER BY aktiv DESC, id DESC""", arten
         ).fetchall()
     return [_einsatz_aus(z) for z in zeilen]
 
